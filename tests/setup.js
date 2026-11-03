@@ -7,8 +7,12 @@ const getWidthFactor = (element) => {
   return globalThis.__testFontWidthFactors?.[family] ?? 0.5;
 };
 
-const measure = (element, text = element.textContent || '') =>
-  Array.from(text).length * getFontSize(element) * getWidthFactor(element);
+const measure = (element, text = element.textContent || '') => {
+  const length = Array.from(text).length;
+  const letterSpacing = Number(element.getAttribute('letter-spacing')) || 0;
+  return length * getFontSize(element) * getWidthFactor(element)
+    + Math.max(0, length - 1) * letterSpacing;
+};
 
 const findPrototype = (element, constructorName) => {
   let prototype = Object.getPrototypeOf(element);

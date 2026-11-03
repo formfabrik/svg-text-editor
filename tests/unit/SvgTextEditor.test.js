@@ -45,7 +45,11 @@ describe('SvgTextEditor', () => {
         italic: false,
         underline: false,
         strike: false,
+        outline: false,
         fill: '#000',
+        outlineColor: '#808080',
+        outlineWidth: 1,
+        letterSpacing: 0,
         size: 16,
         family: 'sans-serif',
       },
@@ -55,7 +59,11 @@ describe('SvgTextEditor', () => {
         italic: false,
         underline: false,
         strike: false,
+        outline: false,
         fill: '#2563eb',
+        outlineColor: '#808080',
+        outlineWidth: 1,
+        letterSpacing: 0,
         size: 16,
         family: 'sans-serif',
       },
@@ -79,6 +87,7 @@ describe('SvgTextEditor', () => {
         { text: 'B', bold: true, fill: '#2563eb' },
       ],
     });
+
     editor.anchor = 0;
     editor.head = 2;
 
@@ -91,6 +100,41 @@ describe('SvgTextEditor', () => {
 
     expect(editor.getRuns().every((run) => run.bold)).toBe(true);
     expect(editor.getFormat().mixed.bold).toBeUndefined();
+  });
+
+  it('renders a font-independent outline with separate color and width', () => {
+    const editor = createEditor({
+      runs: [{
+        text: 'Outline',
+        fill: '#ffffff',
+        outline: true,
+        outlineColor: '#2563eb',
+        outlineWidth: 2.5,
+      }],
+    });
+
+    const tspan = editor.textGroup.querySelector('tspan');
+    expect(tspan.getAttribute('fill')).toBe('#ffffff');
+    expect(tspan.getAttribute('stroke')).toBe('#2563eb');
+    expect(tspan.getAttribute('stroke-width')).toBe('2.5');
+    expect(tspan.getAttribute('paint-order')).toBe('stroke fill');
+    expect(editor.getRuns()[0]).toMatchObject({
+      outline: true,
+      outlineColor: '#2563eb',
+      outlineWidth: 2.5,
+    });
+  });
+
+  it('renders and measures letter spacing per run', () => {
+    const editor = createEditor({
+      runs: [{ text: 'AAAA', letterSpacing: 2 }],
+      width: 23,
+      fontSize: 10,
+    });
+
+    expect(editor.textGroup.querySelector('tspan').getAttribute('letter-spacing')).toBe('2');
+    expect(editor.getRuns()[0].letterSpacing).toBe(2);
+    expect(lineTexts(editor)).toEqual(['AAA', 'A']);
   });
 
   it('creates a serializable word-level layout snapshot', () => {

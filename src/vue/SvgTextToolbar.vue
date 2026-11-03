@@ -22,13 +22,18 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['toggle', 'color', 'font', 'size', 'align']);
+const emit = defineEmits([
+  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'font', 'size', 'align',
+]);
 
 const isMixed = (property) => !!props.format.mixed?.[property];
 const isActive = (property) => !isMixed(property) && !!props.format[property];
 const optionLabel = (option) => typeof option === 'string' ? option : option.label;
 const optionValue = (option) => typeof option === 'string' ? option : option.value;
-const color = () => /^#[0-9a-f]{6}$/i.test(props.format.fill) ? props.format.fill : '#000000';
+const color = (property) => {
+  if (/^#[0-9a-f]{6}$/i.test(props.format[property])) return props.format[property];
+  return property === 'outlineColor' ? '#808080' : '#000000';
+};
 const displayedFontOptions = computed(() => {
   const options = [...props.fontOptions];
   const family = props.format.family;
@@ -48,6 +53,16 @@ const displayedFontSizeOptions = computed(() => {
 
 function setSize(event) {
   if (event.target.value) emit('size', Number(event.target.value));
+}
+
+function setOutlineWidth(event) {
+  const width = Number(event.target.value);
+  if (Number.isFinite(width) && width >= 0) emit('outline-width', width);
+}
+
+function setLetterSpacing(event) {
+  const letterSpacing = Number(event.target.value);
+  if (Number.isFinite(letterSpacing)) emit('letter-spacing', letterSpacing);
 }
 </script>
 
@@ -80,6 +95,15 @@ function setSize(event) {
     >
       <u>U</u>
     </button>
+    <button
+      type="button"
+      title="Outline"
+      :class="{ active: isActive('outline'), mixed: isMixed('outline') }"
+      :aria-pressed="isMixed('outline') ? 'mixed' : isActive('outline')"
+      @mousedown.prevent="$emit('toggle', 'outline')"
+    >
+      <span class="svg-rte-outline-letter">O</span>
+    </button>
     <span class="svg-rte-align-group">
       <button
         v-for="value in ['left', 'center', 'right']"
@@ -102,10 +126,47 @@ function setSize(event) {
       <span class="sr-only">Textfarbe</span>
       <input
         type="color"
-        :value="color()"
+        :value="color('fill')"
         aria-label="Textfarbe"
         @input="$emit('color', $event.target.value)"
       >
+    </label>
+    <label :class="{ mixed: isMixed('outlineColor') }">
+      <span class="sr-only">Outline-Farbe</span>
+      <input
+        type="color"
+        :value="color('outlineColor')"
+        aria-label="Outline-Farbe"
+        @input="$emit('outline-color', $event.target.value)"
+      >
+    </label>
+    <label :class="{ mixed: isMixed('outlineWidth') }">
+      <span class="sr-only">Outline-Stärke</span>
+      <input
+        class="svg-rte-outline-width"
+        type="number"
+        min="0"
+        step="0.25"
+        :value="isMixed('outlineWidth') ? '' : format.outlineWidth"
+        aria-label="Outline-Stärke"
+        title="Outline-Stärke"
+        @change="setOutlineWidth"
+      >
+      <span aria-hidden="true">px</span>
+    </label>
+    <label :class="{ mixed: isMixed('letterSpacing') }">
+      <span class="svg-rte-input-label" aria-hidden="true">AV</span>
+      <span class="sr-only">Zeichenabstand</span>
+      <input
+        class="svg-rte-number-input"
+        type="number"
+        step="0.25"
+        :value="isMixed('letterSpacing') ? '' : format.letterSpacing"
+        aria-label="Zeichenabstand"
+        title="Zeichenabstand"
+        @change="setLetterSpacing"
+      >
+      <span aria-hidden="true">px</span>
     </label>
     <label v-if="fontOptions.length" :class="{ mixed: isMixed('family') }">
       <span class="sr-only">Schriftart</span>
@@ -171,6 +232,13 @@ label {
   display: flex;
   flex: 0 0 auto;
   gap: 3px;
+}
+
+.svg-rte-outline-letter {
+  color: inherit;
+  font-weight: 700;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1px currentColor;
 }
 
 .svg-rte-align-icon {
@@ -241,6 +309,18 @@ input {
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+.svg-rte-outline-width,
+.svg-rte-number-input {
+  width: 42px;
+  color: inherit;
+  font: inherit;
+}
+
+.svg-rte-input-label {
+  margin-right: 3px;
+  letter-spacing: 1px;
 }
 
 select {

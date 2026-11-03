@@ -58,6 +58,32 @@ configures the minimum width retained when the editor becomes narrower.
 `fontSizeOptions` configures the sizes shown in the toolbar. The default is
 `[8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 64, 72]`.
 
+The toolbar can add an outline to every font without requiring a dedicated
+outline font variant. Fill and outline colors remain independent, and the
+outline width is stored per run:
+
+```js
+const runs = [{
+  text: 'Outlined SVG text',
+  fill: '#ffffff',
+  outline: true,
+  outlineColor: '#2563eb',
+  outlineWidth: 2,
+}];
+```
+
+`outlineColor` and `outlineWidth` props configure the defaults for new text.
+Their defaults are `#808080` (RGB 128 gray) and `1`.
+
+Letter spacing can also be configured per run and from the toolbar. Positive
+values loosen the text, while negative values tighten it:
+
+```js
+const runs = [{ text: 'Spaced text', letterSpacing: 1.5 }];
+```
+
+The `letterSpacing` prop configures the default and is `0` unless specified.
+
 Custom font choices can be supplied without bundling fonts into the library:
 
 ```vue

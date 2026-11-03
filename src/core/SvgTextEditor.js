@@ -30,6 +30,7 @@ export class SvgTextEditor {
   constructor(parent, opts = {}) {
     this.o = {
       x: 0, y: 0, width: null, fontFamily: 'sans-serif', fontSize: 16, fill: '#000',
+      outlineColor: '#808080', outlineWidth: 1, letterSpacing: 0,
       lineHeight: 1.25, align: 'left', caretColor: '#1a73e8', selectionColor: 'rgba(26,115,232,.3)',
       text: '', runs: null, editing: false,
       onChange() {}, onSelection() {}, onBlur() {}, onFocus() {}, onEscape: null,
@@ -171,6 +172,9 @@ export class SvgTextEditor {
       if (s.size === old.size) q.size = this.base.size;
       if (s.family === old.family) q.family = this.base.family;
       if (s.fill === old.fill) q.fill = this.base.fill;
+      if (s.outlineColor === old.outlineColor) q.outlineColor = this.base.outlineColor;
+      if (s.outlineWidth === old.outlineWidth) q.outlineWidth = this.base.outlineWidth;
+      if (s.letterSpacing === old.letterSpacing) q.letterSpacing = this.base.letterSpacing;
       this.st[i] = this._style({ ...s, ...q });
     }
     this.refresh();
@@ -248,13 +252,16 @@ export class SvgTextEditor {
     if (a === b) return { ...this._ctxStyle(), mixed: {} };
     const f = { ...this.st[a] };
     const mixed = {};
-    const keys = ['bold', 'italic', 'underline', 'strike', 'fill', 'size', 'family'];
+    const keys = [
+      'bold', 'italic', 'underline', 'strike', 'outline',
+      'fill', 'outlineColor', 'outlineWidth', 'letterSpacing', 'size', 'family',
+    ];
     for (let i = a + 1; i < b; i++) {
       for (const k of keys) {
         if (this.st[i][k] !== this.st[a][k]) mixed[k] = true;
       }
     }
-    for (const k of ['bold', 'italic', 'underline', 'strike']) {
+    for (const k of ['bold', 'italic', 'underline', 'strike', 'outline']) {
       if (mixed[k]) f[k] = false;
     }
     return { ...f, mixed };
@@ -267,13 +274,23 @@ export class SvgTextEditor {
   _merge(o) { for (const k in o) if (o[k] !== undefined) this.o[k] = o[k]; }
   _setBase() {
     const o = this.o;
-    this.base = { bold: false, italic: false, underline: false, strike: false, fill: o.fill, size: o.fontSize, family: o.fontFamily };
+    this.base = {
+      bold: false, italic: false, underline: false, strike: false, outline: false,
+      fill: o.fill, outlineColor: o.outlineColor, outlineWidth: o.outlineWidth,
+      letterSpacing: o.letterSpacing, size: o.fontSize, family: o.fontFamily,
+    };
   }
   _style(p) {
     const s = { ...this.base };
     for (const k in p) if (p[k] !== undefined && k !== 'key') s[k] = p[k];
     s.bold = !!s.bold; s.italic = !!s.italic; s.underline = !!s.underline; s.strike = !!s.strike;
-    const key = [+s.bold, +s.italic, +s.underline, +s.strike, s.fill, s.size, s.family].join('|');
+    s.outline = !!s.outline;
+    s.outlineWidth = Math.max(0, Number(s.outlineWidth) || 0);
+    s.letterSpacing = Number(s.letterSpacing) || 0;
+    const key = [
+      +s.bold, +s.italic, +s.underline, +s.strike, +s.outline,
+      s.fill, s.outlineColor, s.outlineWidth, s.letterSpacing, s.size, s.family,
+    ].join('|');
     let r = this._pool.get(key);
     if (!r) { r = Object.freeze({ ...s, key }); this._pool.set(key, r); }
     return r;
@@ -300,6 +317,11 @@ export class SvgTextEditor {
     n.setAttribute('font-family', s.family); n.setAttribute('font-size', s.size);
     n.setAttribute('font-weight', s.bold ? 'bold' : 'normal'); n.setAttribute('font-style', s.italic ? 'italic' : 'normal');
     n.setAttribute('fill', s.fill);
+    n.setAttribute('stroke', s.outline ? s.outlineColor : 'none');
+    n.setAttribute('stroke-width', s.outline ? s.outlineWidth : 0);
+    n.setAttribute('stroke-linejoin', 'round');
+    n.setAttribute('paint-order', 'stroke fill');
+    n.setAttribute('letter-spacing', s.letterSpacing);
     n.setAttribute('text-decoration', [s.underline && 'underline', s.strike && 'line-through'].filter(Boolean).join(' ') || 'none');
   }
   _measure(text, s) {
@@ -332,8 +354,12 @@ export class SvgTextEditor {
       if (sp || lw + w <= W) { lw += w; i = j; if (!sp) hasWord = true; } // Leerzeichen hängen am Zeilenende
       else if (hasWord) { push(ls, i, false); ls = i; lw = 0; hasWord = false; }
       else { // Wort länger als die Zeile: zeichenweise trennen
-        let k = i, cw = lw;
-        while (k < j) { const cc = this._range(k, k + 1); if (cw + cc > W && k > i) break; cw += cc; k++; }
+        let k = i;
+        while (k < j) {
+          const next = k + 1;
+          if (lw + this._range(i, next) > W && k > i) break;
+          k = next;
+        }
         push(ls, k, false); ls = k; lw = 0; i = k; hasWord = false;
       }
     }

@@ -13,6 +13,9 @@ const props = defineProps({
   fontFamily: { type: String, default: 'sans-serif' },
   fontSize: { type: Number, default: 16 },
   fill: { type: String, default: '#000' },
+  outlineColor: { type: String, default: '#808080' },
+  outlineWidth: { type: Number, default: 1 },
+  letterSpacing: { type: Number, default: 0 },
   lineHeight: { type: Number, default: 1.25 },
   align: { type: String, default: 'left' },
   toolbar: {
@@ -105,6 +108,21 @@ function setColor(fill) {
   editor.value?.focus();
 }
 
+function setOutlineColor(outlineColor) {
+  editor.value?.format({ outlineColor });
+  editor.value?.focus();
+}
+
+function setOutlineWidth(outlineWidth) {
+  editor.value?.format({ outlineWidth });
+  editor.value?.focus();
+}
+
+function setLetterSpacing(letterSpacing) {
+  editor.value?.format({ letterSpacing });
+  editor.value?.focus();
+}
+
 function setSize(size) {
   editor.value?.format({ size });
   editor.value?.focus();
@@ -153,6 +171,9 @@ defineExpose({
         :font-size-options="fontSizeOptions"
         @toggle="toggle"
         @color="setColor"
+        @outline-color="setOutlineColor"
+        @outline-width="setOutlineWidth"
+        @letter-spacing="setLetterSpacing"
         @font="setFont"
         @size="setSize"
         @align="setAlign"
@@ -175,6 +196,9 @@ defineExpose({
             :font-size-options="fontSizeOptions"
             @toggle="toggle"
             @color="setColor"
+            @outline-color="setOutlineColor"
+            @outline-width="setOutlineWidth"
+            @letter-spacing="setLetterSpacing"
             @font="setFont"
             @size="setSize"
             @align="setAlign"
@@ -198,6 +222,9 @@ defineExpose({
           :font-family="fontFamily"
           :font-size="fontSize"
           :fill="fill"
+          :outline-color="outlineColor"
+          :outline-width="outlineWidth"
+          :letter-spacing="letterSpacing"
           :line-height="lineHeight"
           :align="currentAlign"
           editing
