@@ -1,8 +1,9 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = defineProps({
   format: { type: Object, default: () => ({ mixed: {} }) },
+  lineHeight: { type: Number, default: 1.25 },
   align: {
     type: String,
     default: 'left',
@@ -23,8 +24,96 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'font', 'size', 'align',
+  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'line-height', 'font', 'size', 'align', 'effect',
 ]);
+
+const root = ref(null);
+const panel = ref(null);
+const openMenu = ref(null);
+const panelStyle = ref({});
+let menuTrigger = null;
+const effects = [
+  { value: 'none', label: 'Ohne' },
+  { value: 'outline', label: 'Outline' },
+  { value: 'shadow', label: 'Schatten' },
+  { value: 'glow', label: 'Glow' },
+  { value: 'echo', label: 'Echo' },
+];
+const selectedEffect = computed(() => {
+  if (isMixed('effect') || isMixed('outline')) return null;
+  return props.format.outline ? 'outline' : props.format.effect || 'none';
+});
+const effectControls = computed(() => [
+  ...(selectedEffect.value !== 'glow' ? [
+    { key: 'effectOffset', label: 'Abstand', min: 0, max: 100, step: 0.5, unit: 'px' },
+    { key: 'effectAngle', label: 'Richtung', min: -180, max: 180, step: 1, unit: '°' },
+  ] : []),
+  ...(selectedEffect.value !== 'echo' ? [
+    { key: 'effectBlur', label: 'Unschärfe', min: 0, max: 50, step: 0.5, unit: 'px' },
+  ] : []),
+  { key: 'effectOpacity', label: 'Deckkraft', min: 0, max: 100, step: 1, unit: '%' },
+]);
+
+function closeMenu(event) {
+  if (event.type === 'pointerdown' && root.value?.contains(event.target)) return;
+  if (event.type === 'scroll' && panel.value?.contains(event.target)) return;
+  if (event.type === 'keydown') {
+    if (event.key !== 'Escape' || !openMenu.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    menuTrigger?.focus();
+  }
+  openMenu.value = null;
+}
+
+function toggleMenu(name, event) {
+  if (openMenu.value === name) {
+    openMenu.value = null;
+    return;
+  }
+  menuTrigger = event.currentTarget;
+  const rect = menuTrigger.getBoundingClientRect();
+  const width = Math.min(288, window.innerWidth - 24);
+  const availableBelow = window.innerHeight - rect.bottom - 16;
+  const above = availableBelow < 320 && rect.top > availableBelow;
+  panelStyle.value = {
+    width: `${width}px`,
+    left: `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`,
+    ...(above ? { bottom: `${window.innerHeight - rect.top + 8}px` } : { top: `${rect.bottom + 8}px` }),
+    maxHeight: `${Math.max(0, above ? rect.top - 20 : availableBelow)}px`,
+  };
+  openMenu.value = name;
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', closeMenu);
+  document.addEventListener('keydown', closeMenu, true);
+  window.addEventListener('resize', closeMenu);
+  document.addEventListener('scroll', closeMenu, true);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeMenu);
+  document.removeEventListener('keydown', closeMenu, true);
+  window.removeEventListener('resize', closeMenu);
+  document.removeEventListener('scroll', closeMenu, true);
+});
+
+function selectEffect(value) {
+  emit('effect', { outline: value === 'outline', effect: value === 'outline' ? 'none' : value });
+}
+
+function effectValue(key) {
+  if (isMixed(key)) return '';
+  return key === 'effectOpacity' ? Math.round((props.format[key] ?? 0.5) * 100) : props.format[key];
+}
+
+function setEffectValue(control, event) {
+  if (event.target.value === '') return;
+  const value = Number(event.target.value);
+  if (Number.isFinite(value) && value >= control.min && value <= control.max) {
+    emit('effect', { [control.key]: control.key === 'effectOpacity' ? value / 100 : value });
+  }
+}
 
 const isMixed = (property) => !!props.format.mixed?.[property];
 const isActive = (property) => !isMixed(property) && !!props.format[property];
@@ -32,6 +121,8 @@ const optionLabel = (option) => typeof option === 'string' ? option : option.lab
 const optionValue = (option) => typeof option === 'string' ? option : option.value;
 const color = (property) => {
   if (/^#[0-9a-f]{6}$/i.test(props.format[property])) return props.format[property];
+  const short = /^#([0-9a-f]{3})$/i.exec(props.format[property]);
+  if (short) return `#${[...short[1]].map((digit) => digit + digit).join('')}`;
   return property === 'outlineColor' ? '#808080' : '#000000';
 };
 const displayedFontOptions = computed(() => {
@@ -56,24 +147,34 @@ function setSize(event) {
 }
 
 function setOutlineWidth(event) {
+  if (event.target.value === '') return;
   const width = Number(event.target.value);
   if (Number.isFinite(width) && width >= 0) emit('outline-width', width);
 }
 
 function setLetterSpacing(event) {
+  if (event.target.value === '') return;
   const letterSpacing = Number(event.target.value);
   if (Number.isFinite(letterSpacing)) emit('letter-spacing', letterSpacing);
+}
+
+function setLineHeight(event) {
+  if (event.target.value === '') return;
+  const lineHeight = Number(event.target.value);
+  if (Number.isFinite(lineHeight) && lineHeight > 0) emit('line-height', lineHeight);
 }
 </script>
 
 <template>
-  <div class="svg-rte-toolbar" role="toolbar" aria-label="Textformatierung">
+  <div ref="root" class="svg-rte-toolbar">
+    <div class="svg-rte-toolbar-row" role="toolbar" aria-label="Textformatierung">
     <button
       type="button"
       title="Fett"
       :class="{ active: isActive('bold'), mixed: isMixed('bold') }"
       :aria-pressed="isMixed('bold') ? 'mixed' : isActive('bold')"
-      @mousedown.prevent="$emit('toggle', 'bold')"
+      @mousedown.prevent
+      @click="$emit('toggle', 'bold')"
     >
       <strong>B</strong>
     </button>
@@ -82,7 +183,8 @@ function setLetterSpacing(event) {
       title="Kursiv"
       :class="{ active: isActive('italic'), mixed: isMixed('italic') }"
       :aria-pressed="isMixed('italic') ? 'mixed' : isActive('italic')"
-      @mousedown.prevent="$emit('toggle', 'italic')"
+      @mousedown.prevent
+      @click="$emit('toggle', 'italic')"
     >
       <em>I</em>
     </button>
@@ -91,18 +193,21 @@ function setLetterSpacing(event) {
       title="Unterstrichen"
       :class="{ active: isActive('underline'), mixed: isMixed('underline') }"
       :aria-pressed="isMixed('underline') ? 'mixed' : isActive('underline')"
-      @mousedown.prevent="$emit('toggle', 'underline')"
+      @mousedown.prevent
+      @click="$emit('toggle', 'underline')"
     >
       <u>U</u>
     </button>
     <button
       type="button"
-      title="Outline"
-      :class="{ active: isActive('outline'), mixed: isMixed('outline') }"
-      :aria-pressed="isMixed('outline') ? 'mixed' : isActive('outline')"
-      @mousedown.prevent="$emit('toggle', 'outline')"
+      title="Durchgestrichen"
+      aria-label="Durchgestrichen"
+      :class="{ active: isActive('strike'), mixed: isMixed('strike') }"
+      :aria-pressed="isMixed('strike') ? 'mixed' : isActive('strike')"
+      @mousedown.prevent
+      @click="$emit('toggle', 'strike')"
     >
-      <span class="svg-rte-outline-letter">O</span>
+      <s>S</s>
     </button>
     <span class="svg-rte-align-group">
       <button
@@ -113,7 +218,8 @@ function setLetterSpacing(event) {
         :class="{ active: align === value }"
         :aria-label="{ left: 'Linksbündig', center: 'Zentriert', right: 'Rechtsbündig' }[value]"
         :aria-pressed="align === value"
-        @mousedown.prevent="$emit('align', value)"
+        @mousedown.prevent
+        @click="$emit('align', value)"
       >
         <span class="svg-rte-align-icon" :class="`align-${value}`" aria-hidden="true">
           <i />
@@ -122,51 +228,16 @@ function setLetterSpacing(event) {
         </span>
       </button>
     </span>
-    <label :class="{ mixed: isMixed('fill') }">
+    <label class="svg-rte-color-button" title="Textfarbe" :class="{ mixed: isMixed('fill') }">
       <span class="sr-only">Textfarbe</span>
+      <span class="svg-rte-color-letter" aria-hidden="true">A</span>
+      <span class="svg-rte-color-bar" :style="{ background: color('fill') }" aria-hidden="true" />
       <input
         type="color"
         :value="color('fill')"
         aria-label="Textfarbe"
         @input="$emit('color', $event.target.value)"
       >
-    </label>
-    <label :class="{ mixed: isMixed('outlineColor') }">
-      <span class="sr-only">Outline-Farbe</span>
-      <input
-        type="color"
-        :value="color('outlineColor')"
-        aria-label="Outline-Farbe"
-        @input="$emit('outline-color', $event.target.value)"
-      >
-    </label>
-    <label :class="{ mixed: isMixed('outlineWidth') }">
-      <span class="sr-only">Outline-Stärke</span>
-      <input
-        class="svg-rte-outline-width"
-        type="number"
-        min="0"
-        step="0.25"
-        :value="isMixed('outlineWidth') ? '' : format.outlineWidth"
-        aria-label="Outline-Stärke"
-        title="Outline-Stärke"
-        @change="setOutlineWidth"
-      >
-      <span aria-hidden="true">px</span>
-    </label>
-    <label :class="{ mixed: isMixed('letterSpacing') }">
-      <span class="svg-rte-input-label" aria-hidden="true">AV</span>
-      <span class="sr-only">Zeichenabstand</span>
-      <input
-        class="svg-rte-number-input"
-        type="number"
-        step="0.25"
-        :value="isMixed('letterSpacing') ? '' : format.letterSpacing"
-        aria-label="Zeichenabstand"
-        title="Zeichenabstand"
-        @change="setLetterSpacing"
-      >
-      <span aria-hidden="true">px</span>
     </label>
     <label v-if="fontOptions.length" :class="{ mixed: isMixed('family') }">
       <span class="sr-only">Schriftart</span>
@@ -197,18 +268,149 @@ function setLetterSpacing(event) {
         </option>
       </select>
     </label>
+    <button
+      type="button"
+      title="Erweiterte Texteinstellungen"
+      aria-label="Erweiterte Texteinstellungen"
+      aria-haspopup="dialog"
+      :aria-expanded="openMenu === 'spacing'"
+      :class="{ active: openMenu === 'spacing' }"
+      @mousedown.prevent
+      @click="toggleMenu('spacing', $event)"
+    >
+      <span class="svg-rte-spacing-icon" aria-hidden="true">↔<br>AV</span>
+    </button>
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      :aria-expanded="openMenu === 'effects'"
+      :class="{ active: openMenu === 'effects', 'has-effect': selectedEffect && selectedEffect !== 'none' }"
+      @mousedown.prevent
+      @click="toggleMenu('effects', $event)"
+    >Effekte</button>
     <slot />
+    </div>
+
+    <section
+      v-if="openMenu"
+      ref="panel"
+      class="svg-rte-popover"
+      :style="panelStyle"
+      role="dialog"
+      :aria-label="openMenu === 'spacing' ? 'Erweiterte Texteinstellungen' : 'Effekte'"
+    >
+      <header>
+        <strong>{{ openMenu === 'spacing' ? 'Erweiterte Texteinstellungen' : 'Effekte' }}</strong>
+        <button type="button" aria-label="Menü schließen" @click="openMenu = null">×</button>
+      </header>
+      <template v-if="openMenu === 'spacing'">
+        <label class="svg-rte-control" :class="{ mixed: isMixed('letterSpacing') }">
+          <span>Buchstabenabstand</span>
+          <span class="svg-rte-control-inputs">
+            <input
+              type="range" min="-5" max="30" step="0.25"
+              :value="format.letterSpacing ?? 0"
+              aria-label="Buchstabenabstand"
+              @input="setLetterSpacing"
+            >
+            <input
+              type="number" step="0.25"
+              :value="isMixed('letterSpacing') ? '' : format.letterSpacing"
+              aria-label="Buchstabenabstand in px"
+              @change="setLetterSpacing"
+            >
+            <span>px</span>
+          </span>
+        </label>
+        <label class="svg-rte-control">
+          <span>Zeilenabstand (Faktor)</span>
+          <span class="svg-rte-control-inputs">
+            <input
+              type="range" min="0.5" max="3" step="0.05"
+              :value="lineHeight"
+              aria-label="Zeilenabstand"
+              @input="setLineHeight"
+            >
+            <input
+              type="number" min="0.1" step="0.05"
+              :value="lineHeight"
+              aria-label="Zeilenabstand als Faktor"
+              @change="setLineHeight"
+            >
+          </span>
+        </label>
+      </template>
+      <template v-else>
+        <div class="svg-rte-effect-grid" role="group" aria-label="Texteffekt auswählen">
+          <button
+            v-for="effect in effects"
+            :key="effect.value"
+            type="button"
+            class="svg-rte-effect-tile"
+            :aria-pressed="selectedEffect === effect.value"
+            :class="{ selected: selectedEffect === effect.value }"
+            @mousedown.prevent
+            @click="selectEffect(effect.value)"
+          >
+            <span class="svg-rte-effect-preview" :class="`preview-${effect.value}`" aria-hidden="true">Ag</span>
+            <span>{{ effect.label }}</span>
+          </button>
+        </div>
+        <template v-if="selectedEffect === 'outline'">
+          <label class="svg-rte-control" :class="{ mixed: isMixed('outlineColor') }">
+            <span>Outline-Farbe</span>
+            <input type="color" :value="color('outlineColor')" aria-label="Outline-Farbe" @input="$emit('outline-color', $event.target.value)">
+          </label>
+          <label class="svg-rte-control" :class="{ mixed: isMixed('outlineWidth') }">
+            <span>Outline-Stärke</span>
+            <span class="svg-rte-control-inputs">
+              <input type="range" min="0" max="20" step="0.25" :value="format.outlineWidth" aria-label="Outline-Stärke" @input="setOutlineWidth">
+              <input type="number" min="0" step="0.25" :value="isMixed('outlineWidth') ? '' : format.outlineWidth" aria-label="Outline-Stärke in px" @change="setOutlineWidth">
+              <span>px</span>
+            </span>
+          </label>
+        </template>
+        <template v-else-if="selectedEffect && selectedEffect !== 'none'">
+          <label class="svg-rte-control" :class="{ mixed: isMixed('effectColor') }">
+            <span>Effektfarbe</span>
+            <input type="color" :value="color('effectColor')" aria-label="Effektfarbe" @input="$emit('effect', { effectColor: $event.target.value })">
+          </label>
+          <label v-for="control in effectControls" :key="control.key" class="svg-rte-control" :class="{ mixed: isMixed(control.key) }">
+            <span>{{ control.label }}</span>
+            <span class="svg-rte-control-inputs">
+              <input
+                type="range" :min="control.min" :max="control.max" :step="control.step"
+                :value="effectValue(control.key)" :aria-label="control.label"
+                @input="setEffectValue(control, $event)"
+              >
+              <input
+                type="number" :min="control.min" :max="control.max" :step="control.step"
+                :value="effectValue(control.key)" :aria-label="`${control.label} in ${control.unit}`"
+                @change="setEffectValue(control, $event)"
+              >
+              <span>{{ control.unit }}</span>
+            </span>
+          </label>
+        </template>
+      </template>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .svg-rte-toolbar {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: #172033;
+}
+
+.svg-rte-toolbar-row {
   display: flex;
   flex-wrap: nowrap;
   gap: 6px;
   align-items: center;
-  width: 100%;
-  max-width: 100%;
   padding: 6px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -232,13 +434,6 @@ label {
   display: flex;
   flex: 0 0 auto;
   gap: 3px;
-}
-
-.svg-rte-outline-letter {
-  color: inherit;
-  font-weight: 700;
-  -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 1px currentColor;
 }
 
 .svg-rte-align-icon {
@@ -281,6 +476,7 @@ button {
 }
 
 button:hover,
+button:focus-visible,
 label:focus-within {
   border-color: #2563eb;
 }
@@ -311,16 +507,142 @@ input {
   background: transparent;
 }
 
-.svg-rte-outline-width,
-.svg-rte-number-input {
-  width: 42px;
-  color: inherit;
-  font: inherit;
+.svg-rte-color-button {
+  position: relative;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
 }
 
-.svg-rte-input-label {
-  margin-right: 3px;
+.svg-rte-color-letter {
+  font: 600 21px/21px sans-serif;
+}
+
+.svg-rte-color-bar {
+  width: 22px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.svg-rte-color-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.svg-rte-spacing-icon {
+  display: block;
+  font: 600 12px/10px sans-serif;
   letter-spacing: 1px;
+}
+
+button.has-effect {
+  border-color: #8b5cf6;
+}
+
+.svg-rte-popover {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid #dce1e8;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(15 23 42 / 18%);
+  font: 13px/1.4 sans-serif;
+  white-space: normal;
+}
+
+.svg-rte-popover header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.svg-rte-popover header button {
+  border: 0;
+  font-size: 20px;
+}
+
+.svg-rte-effect-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.svg-rte-effect-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  font-size: 12px;
+}
+
+.svg-rte-effect-tile.selected {
+  border-color: #7c3aed;
+  background: #f5f3ff;
+  box-shadow: inset 0 0 0 1px #7c3aed;
+}
+
+.svg-rte-effect-preview {
+  padding: 4px;
+  color: #7c3aed;
+  font: 700 27px/1.3 sans-serif;
+}
+
+.preview-outline {
+  -webkit-text-stroke: 2px #7c3aed;
+  color: #fff;
+  paint-order: stroke fill;
+}
+
+.preview-shadow { text-shadow: 3px 3px 2px #94a3b8; }
+.preview-glow { text-shadow: 0 0 6px #7c3aed, 0 0 10px #a78bfa; }
+.preview-echo { text-shadow: 3px 3px #b69aef, 6px 6px #ddd0f8; }
+
+.svg-rte-control {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+}
+
+.svg-rte-control-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 20px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.svg-rte-control input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: #7c3aed;
+}
+
+.svg-rte-control input[type='number'] {
+  box-sizing: border-box;
+  width: 64px;
+  height: 30px;
+  padding: 3px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
 }
 
 select {

@@ -52,8 +52,19 @@ The floating toolbar is positioned at the top-left of the editor and remains on
 one line. Its maximum width follows the editor width. `toolbarMinWidth`
 configures the minimum width retained when the editor becomes narrower.
 
+The main palette contains bold, italic, underline, strikethrough, alignment, font choices and an
+**A with a color bar** for text color. **Erweiterte Texteinstellungen** opens a
+compact popover for letter spacing and line height. **Effekte** opens preview
+tiles for **Ohne**, **Outline**, **Schatten**, **Glow** and **Echo**, with controls
+for the selected effect. Selecting a tile replaces the previous effect;
+**Ohne** removes it. Popovers close on an outside click or Escape.
+
 `v-model:align` controls the alignment of the complete text box and accepts
 `left`, `center` or `right`.
+
+`v-model:line-height` controls line spacing for the complete text box as a
+font-size multiplier (default `1.25`). It can also be adjusted using the slider
+or numeric field in **Erweiterte Texteinstellungen**.
 
 `fontSizeOptions` configures the sizes shown in the toolbar. The default is
 `[8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 64, 72]`.
@@ -74,6 +85,29 @@ const runs = [{
 
 `outlineColor` and `outlineWidth` props configure the defaults for new text.
 Their defaults are `#808080` (RGB 128 gray) and `1`.
+
+Shadow, glow and echo are stored per run and rendered with native SVG filters.
+Their definitions are included inside `editor.textGroup`, so exporting that
+group preserves the effects without CSS or external resources:
+
+```js
+const runs = [{
+  text: 'Text with shadow',
+  effect: 'shadow', // 'none' (default), 'shadow', 'glow' or 'echo'
+  effectColor: '#000000',
+  effectOffset: 4, // distance in SVG units; ignored by glow
+  effectAngle: 45, // degrees; 0 = right, 90 = down
+  effectBlur: 4, // ignored by echo
+  effectOpacity: 0.5, // 0..1
+}];
+```
+
+The values above are the defaults. Glow is a centered blur; echo draws two
+offset copies with decreasing opacity. Effects do not change wrapping or caret
+geometry. The toolbar chooses either `outline: true` or an `effect`, never both.
+When using `SvgTextToolbar` separately, handle `@effect` with
+`editor.format($event)`; it emits a run-format patch. Supply `:line-height` and
+handle `@line-height` to control the low-level editor's `lineHeight` option.
 
 Letter spacing can also be configured per run and from the toolbar. Positive
 values loosen the text, while negative values tighten it:

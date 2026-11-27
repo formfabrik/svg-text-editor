@@ -10,6 +10,12 @@
 const SVG = 'http://www.w3.org/2000/svg';
 const XML = 'http://www.w3.org/XML/1998/namespace';
 const MIME = 'application/x-svg-text-editor';
+let nextEditorId = 0;
+const EFFECT_DEFAULTS = {
+  effect: 'none', effectColor: '#000000', effectOffset: 4,
+  effectAngle: 45, effectBlur: 4, effectOpacity: 0.5,
+};
+const EFFECT_KEYS = Object.keys(EFFECT_DEFAULTS);
 
 const mk = (tag, attrs, parent) => {
   const n = document.createElementNS(SVG, tag);
@@ -43,6 +49,7 @@ export class SvgTextEditor {
     this.anchor = this.head = 0;
     this.goalX = null; this.affEnd = false; this.pend = null; this.comp = null;
     this.undo = []; this.redo = []; this.editing = false;
+    this._effectId = `svg-rte-${++nextEditorId}`;
 
     this.g = mk('g', { class: 'svg-text-editor' }, parent);
     this.hit = mk('rect', { fill: 'transparent', 'pointer-events': 'none' }, this.g);
@@ -255,6 +262,7 @@ export class SvgTextEditor {
     const keys = [
       'bold', 'italic', 'underline', 'strike', 'outline',
       'fill', 'outlineColor', 'outlineWidth', 'letterSpacing', 'size', 'family',
+      ...EFFECT_KEYS,
     ];
     for (let i = a + 1; i < b; i++) {
       for (const k of keys) {
@@ -278,6 +286,7 @@ export class SvgTextEditor {
       bold: false, italic: false, underline: false, strike: false, outline: false,
       fill: o.fill, outlineColor: o.outlineColor, outlineWidth: o.outlineWidth,
       letterSpacing: o.letterSpacing, size: o.fontSize, family: o.fontFamily,
+      ...EFFECT_DEFAULTS,
     };
   }
   _style(p) {
@@ -287,9 +296,20 @@ export class SvgTextEditor {
     s.outline = !!s.outline;
     s.outlineWidth = Math.max(0, Number(s.outlineWidth) || 0);
     s.letterSpacing = Number(s.letterSpacing) || 0;
+    if (!['none', 'shadow', 'glow', 'echo'].includes(s.effect)) {
+      throw new RangeError(`Unknown text effect: ${s.effect}`);
+    }
+    for (const k of ['effectOffset', 'effectAngle', 'effectBlur', 'effectOpacity']) {
+      s[k] = Number(s[k]);
+      if (!Number.isFinite(s[k])) throw new RangeError(`Invalid ${k}`);
+    }
+    s.effectOffset = Math.max(0, s.effectOffset);
+    s.effectBlur = Math.max(0, s.effectBlur);
+    s.effectOpacity = Math.max(0, Math.min(1, s.effectOpacity));
     const key = [
       +s.bold, +s.italic, +s.underline, +s.strike, +s.outline,
       s.fill, s.outlineColor, s.outlineWidth, s.letterSpacing, s.size, s.family,
+      ...EFFECT_KEYS.map((k) => s[k]),
     ].join('|');
     let r = this._pool.get(key);
     if (!r) { r = Object.freeze({ ...s, key }); this._pool.set(key, r); }
@@ -386,6 +406,41 @@ export class SvgTextEditor {
     const anchor = o.align === 'center' ? 'middle' : o.align === 'right' ? 'end' : 'start';
     const ax = W ? o.x + (o.align === 'center' ? W / 2 : o.align === 'right' ? W : 0) : o.x;
     this.gText.textContent = '';
+    const filters = new Map();
+    let defs;
+    const effectFilter = (s) => {
+      if (filters.has(s)) return filters.get(s);
+      if (!defs) defs = mk('defs', {}, this.gText);
+      const id = `${this._effectId}-effect-${filters.size}`;
+      const padding = s.effectOffset * 2 + s.effectBlur * 3 + s.outlineWidth + 4;
+      const width = this.lines.reduce((max, l) => Math.max(max, this._range(l.s, l.e)), W || 0);
+      const filter = mk('filter', {
+        id, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB',
+        x: ax - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0) - padding,
+        y: o.y - padding,
+        width: width + padding * 2, height: this.height + padding * 2,
+      }, defs);
+      const angle = s.effectAngle * Math.PI / 180;
+      const dx = s.effect === 'glow' ? 0 : Math.cos(angle) * s.effectOffset;
+      const dy = s.effect === 'glow' ? 0 : Math.sin(angle) * s.effectOffset;
+      const layers = s.effect === 'echo' ? [2, 1] : [1];
+      for (const layer of layers) {
+        mk('feGaussianBlur', {
+          in: 'SourceAlpha', stdDeviation: s.effect === 'echo' ? 0 : s.effectBlur,
+          result: 'blur',
+        }, filter);
+        mk('feOffset', { in: 'blur', dx: dx * layer, dy: dy * layer, result: 'offset' }, filter);
+        mk('feFlood', {
+          'flood-color': s.effectColor, 'flood-opacity': s.effectOpacity / layer, result: 'color',
+        }, filter);
+        mk('feComposite', { in: 'color', in2: 'offset', operator: 'in', result: `layer-${layer}` }, filter);
+      }
+      const merge = mk('feMerge', {}, filter);
+      for (const layer of layers) mk('feMergeNode', { in: `layer-${layer}` }, merge);
+      mk('feMergeNode', { in: 'SourceGraphic' }, merge);
+      filters.set(s, `url(#${id})`);
+      return filters.get(s);
+    };
     for (const l of this.lines) {
       const t = mk('text', { x: ax, y: l.base, 'text-anchor': anchor }, this.gText);
       t.setAttributeNS(XML, 'xml:space', 'preserve');
@@ -397,6 +452,7 @@ export class SvgTextEditor {
         let str = '';
         for (let k = i; k < j; k++) { l.offs.push(off); off += this.chars[k].length; str += this.chars[k]; }
         const ts = mk('tspan', {}, t); this._applyStyle(ts, this.st[i]); ts.textContent = str;
+        if (this.st[i].effect !== 'none') ts.setAttribute('filter', effectFilter(this.st[i]));
         i = j;
       }
       // Manche Engines zählen Code Points statt UTF-16-Einheiten

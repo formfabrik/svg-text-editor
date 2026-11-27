@@ -38,17 +38,21 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['update:modelValue', 'update:align', 'selection', 'focus', 'blur', 'escape']);
+const emit = defineEmits(['update:modelValue', 'update:align', 'update:lineHeight', 'selection', 'focus', 'blur', 'escape']);
 const root = ref(null);
 const editor = ref(null);
 const toolbarElement = ref(null);
 const active = ref(false);
 const selection = ref({ start: 0, end: 0, format: { mixed: {} } });
 const currentAlign = ref(props.align);
+const currentLineHeight = ref(props.lineHeight);
 let blurTimer = null;
 
 watch(() => props.align, (value) => {
   currentAlign.value = value;
+});
+watch(() => props.lineHeight, (value) => {
+  currentLineHeight.value = value;
 });
 
 function containsFocus(target = document.activeElement) {
@@ -110,17 +114,23 @@ function setColor(fill) {
 
 function setOutlineColor(outlineColor) {
   editor.value?.format({ outlineColor });
-  editor.value?.focus();
 }
 
 function setOutlineWidth(outlineWidth) {
   editor.value?.format({ outlineWidth });
-  editor.value?.focus();
 }
 
 function setLetterSpacing(letterSpacing) {
   editor.value?.format({ letterSpacing });
-  editor.value?.focus();
+}
+
+function setEffect(patch) {
+  editor.value?.format(patch);
+}
+
+function setLineHeight(lineHeight) {
+  currentLineHeight.value = lineHeight;
+  emit('update:lineHeight', lineHeight);
 }
 
 function setSize(size) {
@@ -152,6 +162,7 @@ defineExpose({
   toggle: (property) => editor.value?.toggle(property),
   format: (patch) => editor.value?.format(patch),
   setAlign,
+  setLineHeight,
   getFormat: () => editor.value?.getFormat(),
   getLayoutSnapshot: () => editor.value?.getLayoutSnapshot(),
   undo: () => editor.value?.undo(),
@@ -167,6 +178,7 @@ defineExpose({
       <SvgTextToolbar
         :format="selection.format"
         :align="currentAlign"
+        :line-height="currentLineHeight"
         :font-options="fontOptions"
         :font-size-options="fontSizeOptions"
         @toggle="toggle"
@@ -174,6 +186,8 @@ defineExpose({
         @outline-color="setOutlineColor"
         @outline-width="setOutlineWidth"
         @letter-spacing="setLetterSpacing"
+        @effect="setEffect"
+        @line-height="setLineHeight"
         @font="setFont"
         @size="setSize"
         @align="setAlign"
@@ -192,6 +206,7 @@ defineExpose({
           <SvgTextToolbar
             :format="selection.format"
             :align="currentAlign"
+            :line-height="currentLineHeight"
             :font-options="fontOptions"
             :font-size-options="fontSizeOptions"
             @toggle="toggle"
@@ -199,6 +214,8 @@ defineExpose({
             @outline-color="setOutlineColor"
             @outline-width="setOutlineWidth"
             @letter-spacing="setLetterSpacing"
+            @effect="setEffect"
+            @line-height="setLineHeight"
             @font="setFont"
             @size="setSize"
             @align="setAlign"
@@ -225,7 +242,7 @@ defineExpose({
           :outline-color="outlineColor"
           :outline-width="outlineWidth"
           :letter-spacing="letterSpacing"
-          :line-height="lineHeight"
+          :line-height="currentLineHeight"
           :align="currentAlign"
           editing
           :autofocus="false"

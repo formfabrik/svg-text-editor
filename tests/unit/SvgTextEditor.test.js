@@ -50,6 +50,12 @@ describe('SvgTextEditor', () => {
         outlineColor: '#808080',
         outlineWidth: 1,
         letterSpacing: 0,
+        effect: 'none',
+        effectColor: '#000000',
+        effectOffset: 4,
+        effectAngle: 45,
+        effectBlur: 4,
+        effectOpacity: 0.5,
         size: 16,
         family: 'sans-serif',
       },
@@ -64,6 +70,12 @@ describe('SvgTextEditor', () => {
         outlineColor: '#808080',
         outlineWidth: 1,
         letterSpacing: 0,
+        effect: 'none',
+        effectColor: '#000000',
+        effectOffset: 4,
+        effectAngle: 45,
+        effectBlur: 4,
+        effectOpacity: 0.5,
         size: 16,
         family: 'sans-serif',
       },
@@ -135,6 +147,69 @@ describe('SvgTextEditor', () => {
     expect(editor.textGroup.querySelector('tspan').getAttribute('letter-spacing')).toBe('2');
     expect(editor.getRuns()[0].letterSpacing).toBe(2);
     expect(lineTexts(editor)).toEqual(['AAA', 'A']);
+  });
+
+  it.each(['shadow', 'glow', 'echo'])('renders exportable %s without changing text geometry', (effect) => {
+    const editor = createEditor({ text: 'AAAA AAAA', width: 55, fontSize: 10 });
+    const before = editor.getLayoutSnapshot().lines;
+    editor.selectAll();
+    editor.format({
+      effect, effectColor: '#2563eb', effectOffset: 12, effectAngle: 0,
+      effectBlur: 3, effectOpacity: 0.6,
+    });
+
+    expect(editor.getLayoutSnapshot().lines).toEqual(before);
+    const filter = editor.textGroup.querySelector('filter');
+    const tspan = editor.textGroup.querySelector('tspan');
+    expect(tspan.getAttribute('filter')).toBe(`url(#${filter.id})`);
+    expect(filter.querySelector('feFlood').getAttribute('flood-color')).toBe('#2563eb');
+    expect(filter.querySelectorAll('feOffset')).toHaveLength(effect === 'echo' ? 2 : 1);
+    expect(Number(filter.querySelector('feOffset').getAttribute('dx'))).toBe(
+      effect === 'glow' ? 0 : effect === 'echo' ? 24 : 12,
+    );
+    expect(filter.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe(effect === 'echo' ? '0' : '3');
+    expect(filter.querySelectorAll('feMergeNode')).toHaveLength(effect === 'echo' ? 3 : 2);
+    expect(editor.getRuns()[0]).toMatchObject({ effect, effectOpacity: 0.6 });
+
+    const copy = createEditor({ runs: editor.getRuns(), width: 55, fontSize: 10 });
+    expect(copy.getRuns()).toEqual(editor.getRuns());
+    expect(copy.textGroup.querySelector('filter').id).not.toBe(filter.id);
+    expect(copy.getLayoutSnapshot().styles[0]).toMatchObject({ effect });
+
+    editor.undoOp();
+    expect(editor.textGroup.querySelector('filter')).toBeNull();
+    editor.redoOp();
+    expect(editor.getFormat().effect).toBe(effect);
+    editor.format({ effect: 'none' });
+    expect(editor.textGroup.querySelector('[filter]')).toBeNull();
+    expect(editor.textGroup.querySelector('defs')).toBeNull();
+  });
+
+  it('keeps effect styles distinct and reports mixed effect settings', () => {
+    const editor = createEditor({
+      runs: [
+        { text: 'A', effect: 'shadow', effectOffset: 5 },
+        { text: 'B', effect: 'echo', effectOffset: 10 },
+        { text: 'C', effect: 'shadow', effectOffset: 5 },
+      ],
+    });
+    editor.selectAll();
+    expect(editor.getFormat().mixed).toMatchObject({ effect: true, effectOffset: true });
+    expect(editor.textGroup.querySelectorAll('filter')).toHaveLength(2);
+    editor.format({ effect: 'glow', effectOffset: 0 });
+    expect(editor.getRuns()).toHaveLength(1);
+    expect(editor.getFormat().mixed.effect).toBeUndefined();
+  });
+
+  it.each(['center', 'right'])('keeps unwrapped %s-aligned effects inside the filter region', (align) => {
+    const editor = createEditor({
+      x: 100, align, fontSize: 10,
+      runs: [{ text: 'AAAA', effect: 'echo', effectOffset: 0, effectBlur: 0 }],
+    });
+    const filter = editor.textGroup.querySelector('filter');
+    const left = align === 'right' ? 80 : 90;
+    expect(Number(filter.getAttribute('x'))).toBeLessThan(left);
+    expect(Number(filter.getAttribute('x')) + Number(filter.getAttribute('width'))).toBeGreaterThan(left + 20);
   });
 
   it('creates a serializable word-level layout snapshot', () => {
