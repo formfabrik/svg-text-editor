@@ -21,7 +21,9 @@
     "publish": true,
     "publishArgs": [
       "--access",
-      "public"
+      "public",
+      "--tag",
+      "latest"
     ]
   }
 }
