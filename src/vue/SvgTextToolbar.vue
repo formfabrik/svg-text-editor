@@ -544,7 +544,7 @@ input {
 }
 
 button.has-effect {
-  border-color: #8b5cf6;
+  border-color: #1d4ed8;
 }
 
 .svg-rte-popover {
@@ -586,30 +586,32 @@ button.has-effect {
   align-items: center;
   gap: 6px;
   padding: 8px 4px;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
   font-size: 12px;
 }
 
 .svg-rte-effect-tile.selected {
-  border-color: #7c3aed;
-  background: #f5f3ff;
-  box-shadow: inset 0 0 0 1px #7c3aed;
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #1d4ed8;
 }
 
 .svg-rte-effect-preview {
   padding: 4px;
-  color: #7c3aed;
+  color: #1d4ed8;
   font: 700 27px/1.3 sans-serif;
 }
 
 .preview-outline {
-  -webkit-text-stroke: 2px #7c3aed;
+  -webkit-text-stroke: 2px #1d4ed8;
   color: #fff;
   paint-order: stroke fill;
 }
 
-.preview-shadow { text-shadow: 3px 3px 2px #94a3b8; }
-.preview-glow { text-shadow: 0 0 6px #7c3aed, 0 0 10px #a78bfa; }
-.preview-echo { text-shadow: 3px 3px #b69aef, 6px 6px #ddd0f8; }
+.preview-shadow { text-shadow: 3px 3px 2px #93c5fd; }
+.preview-glow { text-shadow: 0 0 6px #1d4ed8, 0 0 10px #93c5fd; }
+.preview-echo { text-shadow: 3px 3px #93c5fd, 6px 6px #dbeafe; }
 
 .svg-rte-control {
   flex-wrap: wrap;
@@ -631,7 +633,7 @@ button.has-effect {
 .svg-rte-control input[type='range'] {
   width: 100%;
   min-width: 0;
-  accent-color: #7c3aed;
+  accent-color: #1d4ed8;
 }
 
 .svg-rte-control input[type='number'] {
