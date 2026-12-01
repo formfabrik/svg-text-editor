@@ -28,10 +28,12 @@ const props = defineProps({
   letterSpacing: { type: Number, default: 0 },
   lineHeight: { type: Number, default: 1.25 },
   align: { type: String, default: 'left' },
+  curve: { type: Object, default: () => ({ mode: 'none', angle: 90, startAngle: 0 }) },
+  curveHeight: { type: Number, default: null },
   editing: { type: Boolean, default: false },
   autofocus: { type: Boolean, default: true },
 });
-const emit = defineEmits(['update:modelValue', 'selection', 'focus', 'blur', 'escape']);
+const emit = defineEmits(['update:modelValue', 'selection', 'focus', 'blur', 'escape', 'overflow']);
 
 const root = ref(null);
 let ed = null;
@@ -41,6 +43,7 @@ const options = () => ({
   x: props.x, y: props.y, width: props.width, fontFamily: props.fontFamily, fontSize: props.fontSize,
   fill: props.fill, outlineColor: props.outlineColor, outlineWidth: props.outlineWidth,
   letterSpacing: props.letterSpacing, lineHeight: props.lineHeight, align: props.align,
+  curve: props.curve, curveHeight: props.curveHeight,
 });
 
 onMounted(() => {
@@ -52,6 +55,7 @@ onMounted(() => {
     onFocus: () => emit('focus'),
     onBlur: (instance, event) => emit('blur', event),
     onEscape: () => emit('escape'),
+    onOverflow: (overflow) => emit('overflow', overflow),
   });
   if (props.editing) ed.startEditing({ focus: props.autofocus });
 });
@@ -60,7 +64,7 @@ onBeforeUnmount(() => ed && ed.destroy());
 
 watch(() => props.modelValue, (v) => { if (ed && v !== lastEmitted) ed.setRuns(v); }, { deep: false });
 watch(() => props.editing, (v) => ed && (v ? ed.startEditing() : ed.stopEditing()));
-watch(options, (o) => ed && ed.setOptions(o));
+watch(options, (o) => ed && ed.setOptions(o), { deep: true });
 
 defineExpose({
   toggle: (p) => ed && ed.toggle(p),

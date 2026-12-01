@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SvgTextEditor } from '../../src/index.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -24,6 +24,7 @@ describe('SvgTextEditor', () => {
 
   afterEach(() => {
     for (const editor of editors.splice(0)) editor.destroy();
+    vi.restoreAllMocks();
     document.body.textContent = '';
     delete globalThis.__testFontWidthFactors;
     delete globalThis.__unloadedTestFonts;
@@ -90,6 +91,60 @@ describe('SvgTextEditor', () => {
     });
 
     expect(lineTexts(editor)).toEqual(['aaaa aaaa ', 'aaaa']);
+  });
+
+  it('renders formatted text on an exportable arc without changing line breaks', () => {
+    const editor = createEditor({
+      runs: [{ text: 'A\n', bold: true }, { text: 'B', effect: 'shadow' }],
+      width: 200, curveHeight: 120,
+      curve: { mode: 'arc', angle: 90, startAngle: 0 },
+    });
+    const path = editor.textGroup.querySelector('path');
+    const textPath = editor.textGroup.querySelector('textPath');
+    expect(textPath.getAttribute('href')).toBe(`#${path.id}`);
+    expect(textPath.textContent).toBe('A B');
+    expect(textPath.querySelector('tspan').getAttribute('font-weight')).toBe('bold');
+    expect(textPath.querySelector('[filter]')).not.toBeNull();
+    expect(editor.textGroup.querySelector('clipPath rect').getAttribute('height')).toBe('120');
+    expect(editor.getText()).toBe('A\nB');
+    expect(editor.getLayoutSnapshot()).toMatchObject({ version: 2, layout: { curve: { mode: 'arc' } } });
+
+    editor.setOptions({ curve: { mode: 'none' } });
+    expect(editor.textGroup.querySelector('textPath')).toBeNull();
+    expect(lineTexts(editor)).toEqual(['A', 'B']);
+    expect(editor.getText()).toBe('A\nB');
+  });
+
+  it('supports a full circle, selection, editing and overflow notification', () => {
+    vi.spyOn(Element.prototype, 'animate').mockReturnValue({ cancel() {} });
+    const changes = [];
+    const editor = createEditor({
+      text: 'A'.repeat(60), width: 100, curveHeight: 100, editing: true,
+      curve: { mode: 'circle', angle: -90, startAngle: 30 },
+      onOverflow: (value) => changes.push(value),
+    });
+    const path = editor.textGroup.querySelector('path');
+    expect(path.getAttribute('d').match(/A /g)).toHaveLength(2);
+    expect(changes.at(-1)).toBe(true);
+    editor.anchor = 1;
+    editor.head = 3;
+    editor._update();
+    expect(editor.gSel.querySelectorAll('polygon')).toHaveLength(2);
+    editor._insertText('XY', false);
+    expect(editor.getText()).toBe(`AXY${'A'.repeat(57)}`);
+    editor.undoOp();
+    expect(editor.getText()).toBe('A'.repeat(60));
+    editor.setText('Hi');
+    expect(changes.at(-1)).toBe(false);
+    editor.setOptions({ curve: { mode: 'none' } });
+    expect(editor.getLayoutSnapshot().version).toBe(1);
+  });
+
+  it('validates curve options', () => {
+    const editor = createEditor();
+    expect(() => editor.setOptions({ curve: { mode: 'spiral' } })).toThrow(RangeError);
+    expect(() => editor.setOptions({ curve: { angle: 360 } })).toThrow(RangeError);
+    expect(() => editor.setOptions({ curveHeight: -1 })).toThrow(RangeError);
   });
 
   it('reports mixed formats and applies a toggle to the whole selection', () => {

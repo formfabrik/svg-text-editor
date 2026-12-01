@@ -27,12 +27,14 @@ const runs = ref([
   { text: 'SVG text', bold: true, fill: '#2563eb' },
 ]);
 const align = ref('left');
+const curve = ref({ mode: 'none', angle: 90, startAngle: 0 });
 </script>
 
 <template>
   <SvgRichTextEditor
     v-model="runs"
     v-model:align="align"
+    v-model:curve="curve"
     :width="700"
     :height="260"
     :font-size="22"
@@ -61,6 +63,19 @@ for the selected effect. Selecting a tile replaces the previous effect;
 
 `v-model:align` controls the alignment of the complete text box and accepts
 `left`, `center` or `right`.
+
+`v-model:curve` configures the whole text box, independently of the selected
+text. Its default is `{ mode: 'none', angle: 90, startAngle: 0 }`.
+**Krümmung** offers **Gerade**, **Bogen** and **Kreis**. For an arc, `angle`
+is a signed angle in degrees from -359 to 359; zero means straight text. For a
+circle, its sign determines the direction and `startAngle` is the starting
+angle in degrees (zero is at the top). Switching to a circle with angle zero
+sets it to 90. Newlines are displayed as spaces while curved, but remain in the
+stored text. Wrapping and line height do not apply in curved mode.
+The editor displays a status message when the core reports text overflow and
+also emits `overflow` with the reported boolean whenever it changes. Returning
+to straight text clears the status. Text beyond the path or fixed box remains
+in the model; switch to **Gerade** to inspect and edit any hidden text.
 
 `v-model:line-height` controls line spacing for the complete text box as a
 font-size multiplier (default `1.25`). It can also be adjusted using the slider
@@ -144,11 +159,14 @@ import { SvgRichText, SvgTextToolbar } from 'svg-text-editor/vue';
 const editor = ref();
 const runs = ref([{ text: 'SVG text' }]);
 const selection = ref({ format: { mixed: {} } });
+const curve = ref({ mode: 'none', angle: 90, startAngle: 0 });
 </script>
 
 <template>
   <SvgTextToolbar
     :format="selection.format"
+    :curve="curve"
+    @curve="curve = $event"
     @toggle="editor.toggle($event)"
     @color="editor.format({ fill: $event })"
     @size="editor.format({ size: $event })"
@@ -160,12 +178,20 @@ const selection = ref({ format: { mixed: {} } });
       :x="40"
       :y="40"
       :width="500"
+      :curve="curve"
+      :curve-height="220"
       editing
       @selection="selection = $event"
     />
   </svg>
 </template>
 ```
+
+`SvgRichText` forwards `curve` and the optional `curveHeight` prop as the core
+options `curve` and `curveHeight`. Omit `curveHeight` when no fixed text-box height
+is available. `SvgRichText` emits `overflow` when the core reports a change.
+`SvgRichTextEditor` supplies the available height below the text origin, leaving
+the configured bottom padding.
 
 ## Framework-independent core
 
@@ -180,3 +206,9 @@ const editor = new SvgTextEditor(svgElement, {
 
 Both Vue editor components expose `focus`, `toggle`, `format`, `undo`, `redo`,
 `refresh`, `getFormat`, `getLayoutSnapshot` and the underlying editor instance.
+
+For curved text, `getLayoutSnapshot()` returns version 2:
+`{ version: 2, layout: { x, y, width, height, align, curve }, path, overflow, runs }`.
+`path` is the SVG path data and `overflow` is a boolean. Straight text retains
+the version 1 snapshot format. The core's `onOverflow(value)` callback reports
+overflow changes; the Vue components forward it as the `overflow` event.

@@ -38,8 +38,9 @@ export class SvgTextEditor {
       x: 0, y: 0, width: null, fontFamily: 'sans-serif', fontSize: 16, fill: '#000',
       outlineColor: '#808080', outlineWidth: 1, letterSpacing: 0,
       lineHeight: 1.25, align: 'left', caretColor: '#1a73e8', selectionColor: 'rgba(26,115,232,.3)',
+      curve: { mode: 'none', angle: 90, startAngle: 0 }, curveHeight: null,
       text: '', runs: null, editing: false,
-      onChange() {}, onSelection() {}, onBlur() {}, onFocus() {}, onEscape: null,
+      onChange() {}, onSelection() {}, onOverflow() {}, onBlur() {}, onFocus() {}, onEscape: null,
     };
     this._merge(opts);
     this._setBase();
@@ -84,6 +85,18 @@ export class SvgTextEditor {
   }
 
   getLayoutSnapshot() {
+    if (this.curveLayout) {
+      return {
+        version: 2,
+        layout: {
+          x: this.o.x, y: this.o.y, width: this.o.width, height: this.o.curveHeight,
+          align: this.o.align, curve: { ...this.o.curve },
+        },
+        path: this.curveLayout.d,
+        overflow: this.overflow,
+        runs: this.getRuns(),
+      };
+    }
     const round = (value) => Math.round(value * 1000) / 1000;
     const styles = [];
     const styleIds = new Map();
@@ -279,7 +292,19 @@ export class SvgTextEditor {
 
   /* ───────────── Modell ───────────── */
 
-  _merge(o) { for (const k in o) if (o[k] !== undefined) this.o[k] = o[k]; }
+  _merge(o) {
+    if (o.curve !== undefined) {
+      const curve = { ...this.o.curve, ...o.curve };
+      if (!['none', 'arc', 'circle'].includes(curve.mode)
+        || !Number.isFinite(curve.angle) || Math.abs(curve.angle) > 359
+        || !Number.isFinite(curve.startAngle)) throw new RangeError('Invalid curve settings');
+      o = { ...o, curve };
+    }
+    if (o.curveHeight != null && (!Number.isFinite(o.curveHeight) || o.curveHeight < 0)) {
+      throw new RangeError('Invalid curve height');
+    }
+    for (const k in o) if (o[k] !== undefined) this.o[k] = o[k];
+  }
   _setBase() {
     const o = this.o;
     this.base = {
@@ -358,7 +383,8 @@ export class SvgTextEditor {
     while (i < b) {
       let j = i + 1;
       while (j < b && this.st[j] === this.st[i]) j++;
-      w += this._measure(this.chars.slice(i, j).join(''), this.st[i]);
+      const text = this.chars.slice(i, j).join('');
+      w += this._measure(this.o.curve.mode === 'none' ? text : text.replace(/\n/g, ' '), this.st[i]);
       i = j;
     }
     return w;
@@ -385,8 +411,71 @@ export class SvgTextEditor {
     }
     push(ls, e, true);
   }
+  _curveGeometry() {
+    const { x, y, curve, curveHeight } = this.o;
+    const width = this.o.width ?? Math.max(this._range(0, this.chars.length), 200);
+    const height = curveHeight ?? width;
+    const direction = curve.angle < 0 ? -1 : 1;
+    const middleX = x + width / 2, middleY = y + height / 2;
+    const maxSize = this.st.reduce((max, style) => Math.max(max, style.size), this.base.size);
+    const availableWidth = Math.max(0.01, width - 2 * maxSize);
+    const availableHeight = Math.max(0.01, height - 2 * maxSize);
+    let cx, cy, radius, start, sweep;
+    if (curve.mode === 'circle') {
+      radius = Math.min(availableWidth, availableHeight) / 2;
+      cx = middleX; cy = middleY;
+      start = (curve.startAngle - 90) * Math.PI / 180;
+      sweep = direction * Math.PI * 2;
+    } else {
+      sweep = curve.angle * Math.PI / 180;
+      if (Math.abs(sweep) < 1e-8) {
+        const left = middleX - availableWidth / 2;
+        return {
+          d: `M ${left} ${middleY} L ${left + availableWidth} ${middleY}`,
+          length: availableWidth, width, height,
+          point: (distance) => ({ x: left + distance, y: middleY, dx: 1, dy: 0 }),
+        };
+      }
+      start = -direction * Math.PI / 2 - sweep / 2;
+      const angles = [start, start + sweep];
+      for (let k = -4; k <= 4; k++) {
+        const angle = k * Math.PI / 2;
+        const position = (angle - start) / sweep;
+        if (position > 0 && position < 1) angles.push(angle);
+      }
+      const xs = angles.map((angle) => Math.cos(angle));
+      const ys = angles.map((angle) => Math.sin(angle));
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      radius = Math.min(availableWidth / (maxX - minX), availableHeight / (maxY - minY));
+      cx = middleX - radius * (minX + maxX) / 2;
+      cy = middleY - radius * (minY + maxY) / 2;
+    }
+    const at = (angle) => ({ x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) });
+    const point = (distance) => {
+      const angle = start + direction * distance / radius;
+      return { ...at(angle), dx: -direction * Math.sin(angle), dy: direction * Math.cos(angle) };
+    };
+    const first = at(start), end = at(start + sweep);
+    const flag = direction > 0 ? 1 : 0;
+    let d = `M ${first.x} ${first.y} `;
+    if (curve.mode === 'circle') {
+      const halfway = at(start + sweep / 2);
+      d += `A ${radius} ${radius} 0 0 ${flag} ${halfway.x} ${halfway.y} `
+        + `A ${radius} ${radius} 0 0 ${flag} ${first.x} ${first.y}`;
+    } else {
+      d += `A ${radius} ${radius} 0 ${Math.abs(sweep) > Math.PI ? 1 : 0} ${flag} ${end.x} ${end.y}`;
+    }
+    return { d, length: radius * Math.abs(sweep), width, height, point };
+  }
   _layout() {
     const { chars, st, o } = this, n = chars.length, lines = [];
+    if (o.curve.mode !== 'none') {
+      const size = st.reduce((max, style) => Math.max(max, style.size), this.base.size);
+      this.height = o.curveHeight ?? o.width ?? size * o.lineHeight;
+      this.lines = [{ s: 0, e: n, hard: true, y: o.y, h: size * o.lineHeight, size, base: o.y }];
+      return;
+    }
     let y = o.y;
     const push = (s, e, hard) => {
       let size = 0;
@@ -402,12 +491,26 @@ export class SvgTextEditor {
   }
   _render() {
     this._layout();
+    this.curveLayout = this.o.curve.mode === 'none' ? null : this._curveGeometry();
     const { o } = this, W = o.width;
     const anchor = o.align === 'center' ? 'middle' : o.align === 'right' ? 'end' : 'start';
     const ax = W ? o.x + (o.align === 'center' ? W / 2 : o.align === 'right' ? W : 0) : o.x;
     this.gText.textContent = '';
     const filters = new Map();
     let defs;
+    let textParent = this.gText;
+    if (this.curveLayout) {
+      defs = mk('defs', {}, this.gText);
+      const pathId = `${this._effectId}-curve`;
+      mk('path', { id: pathId, d: this.curveLayout.d }, defs);
+      this.curveLayout.pathId = pathId;
+      if (W != null && o.curveHeight != null) {
+        const clipId = `${this._effectId}-clip`;
+        const clip = mk('clipPath', { id: clipId, clipPathUnits: 'userSpaceOnUse' }, defs);
+        mk('rect', { x: o.x, y: o.y, width: W, height: o.curveHeight }, clip);
+        textParent = mk('g', { 'clip-path': `url(#${clipId})` }, this.gText);
+      }
+    }
     const effectFilter = (s) => {
       if (filters.has(s)) return filters.get(s);
       if (!defs) defs = mk('defs', {}, this.gText);
@@ -416,9 +519,10 @@ export class SvgTextEditor {
       const width = this.lines.reduce((max, l) => Math.max(max, this._range(l.s, l.e)), W || 0);
       const filter = mk('filter', {
         id, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB',
-        x: ax - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0) - padding,
-        y: o.y - padding,
-        width: width + padding * 2, height: this.height + padding * 2,
+        x: this.curveLayout ? o.x - width - padding : ax - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0) - padding,
+        y: o.y - (this.curveLayout ? width : 0) - padding,
+        width: width * (this.curveLayout ? 3 : 1) + padding * 2,
+        height: this.height + (this.curveLayout ? width * 2 : 0) + padding * 2,
       }, defs);
       const angle = s.effectAngle * Math.PI / 180;
       const dx = s.effect === 'glow' ? 0 : Math.cos(angle) * s.effectOffset;
@@ -442,22 +546,30 @@ export class SvgTextEditor {
       return filters.get(s);
     };
     for (const l of this.lines) {
-      const t = mk('text', { x: ax, y: l.base, 'text-anchor': anchor }, this.gText);
+      const t = mk('text', this.curveLayout ? { 'text-anchor': anchor } : { x: ax, y: l.base, 'text-anchor': anchor }, textParent);
       t.setAttributeNS(XML, 'xml:space', 'preserve');
       Object.assign(l, { node: t, ax, xs: null, offs: [] });
+      const content = this.curveLayout
+        ? mk('textPath', { href: `#${this.curveLayout.pathId}`, startOffset: anchor === 'middle' ? '50%' : anchor === 'end' ? '100%' : '0%' }, t)
+        : t;
       let off = 0, i = l.s;
       while (i < l.e) {
         let j = i + 1;
         while (j < l.e && this.st[j] === this.st[i]) j++;
         let str = '';
-        for (let k = i; k < j; k++) { l.offs.push(off); off += this.chars[k].length; str += this.chars[k]; }
-        const ts = mk('tspan', {}, t); this._applyStyle(ts, this.st[i]); ts.textContent = str;
+        for (let k = i; k < j; k++) {
+          l.offs.push(off); off += this.chars[k].length;
+          str += this.curveLayout && this.chars[k] === '\n' ? ' ' : this.chars[k];
+        }
+        const ts = mk('tspan', {}, content); this._applyStyle(ts, this.st[i]); ts.textContent = str;
         if (this.st[i].effect !== 'none') ts.setAttribute('filter', effectFilter(this.st[i]));
         i = j;
       }
       // Manche Engines zählen Code Points statt UTF-16-Einheiten
       if (t.getNumberOfChars() !== off) l.offs = l.offs.map((_, k) => k);
     }
+    if (this.curveLayout) this._curvePositions();
+    else this._setOverflow(false);
     const bb = this._bbox();
     this.hit.setAttribute('x', W ? o.x : bb.x - 4);
     this.hit.setAttribute('y', o.y);
@@ -465,6 +577,39 @@ export class SvgTextEditor {
     this.hit.setAttribute('height', Math.max(this.height, 1));
   }
   _bbox() { try { return this.gText.getBBox(); } catch (e) { return { x: this.o.x, y: this.o.y, width: 0, height: this.height }; } }
+
+  _setOverflow(value) {
+    if (this.overflow !== value) {
+      this.overflow = value;
+      this.o.onOverflow(value);
+    }
+  }
+  _curvePositions() {
+    const layout = this.curveLayout, count = this.chars.length;
+    const total = this._range(0, count);
+    const ratio = this.o.align === 'center' ? 0.5 : this.o.align === 'right' ? 1 : 0;
+    const offset = (layout.length - total) * ratio;
+    layout.positions = [];
+    for (let i = 0; i <= count; i++) {
+      const distance = offset + this._range(0, i);
+      const p = layout.point(Math.max(0, Math.min(layout.length, distance)));
+      const size = (this.st[i] || this.st[i - 1] || this.base).size;
+      layout.positions.push({ ...p, size, distance });
+    }
+    let overflow = offset < -0.01 || offset + total > layout.length + 0.01;
+    if (count && this.o.width != null && this.o.curveHeight != null) {
+      const { x, y } = this.o;
+      for (const p of layout.positions) {
+        for (const factor of [-0.8, 0.2]) {
+          const px = p.x - p.dy * p.size * factor;
+          const py = p.y + p.dx * p.size * factor;
+          if (px < x - 0.01 || px > x + layout.width + 0.01
+            || py < y - 0.01 || py > y + layout.height + 0.01) overflow = true;
+        }
+      }
+    }
+    this._setOverflow(overflow);
+  }
 
   /** x-Positionen aller Zeichengrenzen einer Zeile, direkt aus der Render-Engine */
   _xs(l) {
@@ -500,6 +645,14 @@ export class SvgTextEditor {
     const m = this.g.getScreenCTM();
     if (!m) return { i: this.head, aff: false };
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    if (this.curveLayout) {
+      let index = 0, distance = Infinity;
+      for (const [i, position] of this.curveLayout.positions.entries()) {
+        const d = Math.hypot(position.x - p.x, position.y - p.y);
+        if (d < distance) { distance = d; index = i; }
+      }
+      return { i: index, aff: false };
+    }
     const L = this.lines;
     let li = L.findIndex((l) => p.y < l.y + l.h);
     if (li < 0) li = L.length - 1;
@@ -513,6 +666,30 @@ export class SvgTextEditor {
     if (!this.editing) return;
     const [a, b] = this._rng();
     this.gSel.textContent = '';
+    if (this.curveLayout) {
+      const positions = this.curveLayout.positions;
+      const edge = (p, factor) => ({
+        x: p.x - p.dy * p.size * factor,
+        y: p.y + p.dx * p.size * factor,
+      });
+      for (let i = a; i < b; i++) {
+        const points = [edge(positions[i], -0.8), edge(positions[i + 1], -0.8),
+          edge(positions[i + 1], 0.2), edge(positions[i], 0.2)];
+        mk('polygon', { points: points.map((p) => `${p.x},${p.y}`).join(' '), fill: this.o.selectionColor }, this.gSel);
+      }
+      const p = positions[this.head], top = edge(p, -0.8), bottom = edge(p, 0.2);
+      this.caret.setAttribute('x1', top.x); this.caret.setAttribute('y1', top.y);
+      this.caret.setAttribute('x2', bottom.x); this.caret.setAttribute('y2', bottom.y);
+      this.caret.setAttribute('visibility', a === b ? 'visible' : 'hidden');
+      if (this._blink) this._blink.currentTime = 0;
+      const m = this.g.getScreenCTM();
+      if (m && this.ta) {
+        const screen = new DOMPoint(bottom.x, bottom.y).matrixTransform(m);
+        this.ta.style.left = screen.x + 'px'; this.ta.style.top = screen.y + 'px';
+      }
+      this.o.onSelection({ start: a, end: b, format: this.getFormat() });
+      return;
+    }
     if (a !== b) {
       for (const l of this.lines) {
         const s = Math.max(a, l.s), e = Math.min(b, l.e);

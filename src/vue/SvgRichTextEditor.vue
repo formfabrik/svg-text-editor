@@ -18,6 +18,7 @@ const props = defineProps({
   letterSpacing: { type: Number, default: 0 },
   lineHeight: { type: Number, default: 1.25 },
   align: { type: String, default: 'left' },
+  curve: { type: Object, default: () => ({ mode: 'none', angle: 90, startAngle: 0 }) },
   toolbar: {
     type: String,
     default: 'floating',
@@ -38,14 +39,16 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['update:modelValue', 'update:align', 'update:lineHeight', 'selection', 'focus', 'blur', 'escape']);
+const emit = defineEmits(['update:modelValue', 'update:align', 'update:lineHeight', 'update:curve', 'selection', 'focus', 'blur', 'escape', 'overflow']);
 const root = ref(null);
 const editor = ref(null);
 const toolbarElement = ref(null);
 const active = ref(false);
+const overflow = ref(false);
 const selection = ref({ start: 0, end: 0, format: { mixed: {} } });
 const currentAlign = ref(props.align);
 const currentLineHeight = ref(props.lineHeight);
+const currentCurve = ref({ ...props.curve });
 let blurTimer = null;
 
 watch(() => props.align, (value) => {
@@ -54,6 +57,10 @@ watch(() => props.align, (value) => {
 watch(() => props.lineHeight, (value) => {
   currentLineHeight.value = value;
 });
+watch(() => props.curve, (value) => {
+  currentCurve.value = { ...value };
+  if (value.mode === 'none') overflow.value = false;
+}, { deep: true });
 
 function containsFocus(target = document.activeElement) {
   const textarea = editor.value?.editor()?.ta;
@@ -74,6 +81,7 @@ onBeforeUnmount(() => {
 const textX = computed(() => props.padding);
 const textY = computed(() => props.toolbar === 'floating' ? Math.max(props.padding, 64) : props.padding);
 const textWidth = computed(() => Math.max(0, props.width - props.padding * 2));
+const textHeight = computed(() => Math.max(0, props.height - textY.value - props.padding));
 const viewBox = computed(() => `0 0 ${props.width} ${props.height}`);
 const rootStyle = computed(() => ({
   '--svg-rte-toolbar-min-width': `${props.toolbarMinWidth}px`,
@@ -133,6 +141,17 @@ function setLineHeight(lineHeight) {
   emit('update:lineHeight', lineHeight);
 }
 
+function setCurve(curve) {
+  currentCurve.value = { ...curve };
+  if (curve.mode === 'none') overflow.value = false;
+  emit('update:curve', { ...curve });
+}
+
+function handleOverflow(value) {
+  overflow.value = value && currentCurve.value.mode !== 'none';
+  emit('overflow', value);
+}
+
 function setSize(size) {
   editor.value?.format({ size });
   editor.value?.focus();
@@ -163,6 +182,7 @@ defineExpose({
   format: (patch) => editor.value?.format(patch),
   setAlign,
   setLineHeight,
+  setCurve,
   getFormat: () => editor.value?.getFormat(),
   getLayoutSnapshot: () => editor.value?.getLayoutSnapshot(),
   undo: () => editor.value?.undo(),
@@ -179,6 +199,7 @@ defineExpose({
         :format="selection.format"
         :align="currentAlign"
         :line-height="currentLineHeight"
+        :curve="currentCurve"
         :font-options="fontOptions"
         :font-size-options="fontSizeOptions"
         @toggle="toggle"
@@ -188,6 +209,7 @@ defineExpose({
         @letter-spacing="setLetterSpacing"
         @effect="setEffect"
         @line-height="setLineHeight"
+        @curve="setCurve"
         @font="setFont"
         @size="setSize"
         @align="setAlign"
@@ -207,6 +229,7 @@ defineExpose({
             :format="selection.format"
             :align="currentAlign"
             :line-height="currentLineHeight"
+            :curve="currentCurve"
             :font-options="fontOptions"
             :font-size-options="fontSizeOptions"
             @toggle="toggle"
@@ -216,6 +239,7 @@ defineExpose({
             @letter-spacing="setLetterSpacing"
             @effect="setEffect"
             @line-height="setLineHeight"
+            @curve="setCurve"
             @font="setFont"
             @size="setSize"
             @align="setAlign"
@@ -244,6 +268,8 @@ defineExpose({
           :letter-spacing="letterSpacing"
           :line-height="currentLineHeight"
           :align="currentAlign"
+          :curve="currentCurve"
+          :curve-height="textHeight"
           editing
           :autofocus="false"
           @update:model-value="emit('update:modelValue', $event)"
@@ -251,8 +277,10 @@ defineExpose({
           @focus="handleFocus"
           @blur="handleBlur"
           @escape="emit('escape')"
+          @overflow="handleOverflow"
         />
       </svg>
+      <p v-if="overflow" class="svg-rte-overflow" role="status">Der Text passt nicht vollständig auf die Krümmung.</p>
     </div>
   </div>
 </template>
@@ -277,6 +305,12 @@ defineExpose({
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   background: #fff;
+}
+
+.svg-rte-overflow {
+  margin: 6px 0 0;
+  color: #9a3412;
+  font: 13px/1.4 sans-serif;
 }
 
 .svg-rte-floating-toolbar {

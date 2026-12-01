@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 const props = defineProps({
   format: { type: Object, default: () => ({ mixed: {} }) },
   lineHeight: { type: Number, default: 1.25 },
+  curve: { type: Object, default: () => ({ mode: 'none', angle: 90, startAngle: 0 }) },
   align: {
     type: String,
     default: 'left',
@@ -24,7 +25,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'line-height', 'font', 'size', 'align', 'effect',
+  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'line-height', 'font', 'size', 'align', 'effect', 'curve',
 ]);
 
 const root = ref(null);
@@ -163,6 +164,30 @@ function setLineHeight(event) {
   const lineHeight = Number(event.target.value);
   if (Number.isFinite(lineHeight) && lineHeight > 0) emit('line-height', lineHeight);
 }
+
+function setCurveMode(mode) {
+  const angle = mode === 'circle' && !props.curve.angle ? 90 : props.curve.angle;
+  emit('curve', { ...props.curve, mode, angle });
+}
+
+function setCurveAngle(event) {
+  if (event.target.value === '') return;
+  const angle = Number(event.target.value);
+  if (Number.isFinite(angle) && angle >= -359 && angle <= 359) {
+    emit('curve', { ...props.curve, angle });
+  }
+}
+
+function setStartAngle(event) {
+  if (event.target.value === '') return;
+  const startAngle = Number(event.target.value);
+  if (Number.isFinite(startAngle)) emit('curve', { ...props.curve, startAngle });
+}
+
+function setCurveDirection(event) {
+  const magnitude = Math.abs(props.curve.angle) || 90;
+  emit('curve', { ...props.curve, angle: event.target.value === 'negative' ? -magnitude : magnitude });
+}
 </script>
 
 <template>
@@ -282,6 +307,22 @@ function setLineHeight(event) {
     </button>
     <button
       type="button"
+      aria-label="Krümmung"
+      title="Krümmung"
+      aria-haspopup="dialog"
+      :aria-expanded="openMenu === 'curve'"
+      :class="{ active: openMenu === 'curve' || curve.mode !== 'none' }"
+      @mousedown.prevent
+      @click="toggleMenu('curve', $event)"
+    >
+      <svg class="svg-rte-curve-icon" viewBox="0 0 28 24" aria-hidden="true">
+        <text x="3" y="15" transform="rotate(-12 7 15)">A</text>
+        <text x="15" y="15" transform="rotate(12 19 15)">a</text>
+        <path d="M2 21 Q7 16 12 19 T26 16" />
+      </svg>
+    </button>
+    <button
+      type="button"
       aria-haspopup="dialog"
       :aria-expanded="openMenu === 'effects'"
       :class="{ active: openMenu === 'effects', 'has-effect': selectedEffect && selectedEffect !== 'none' }"
@@ -297,10 +338,10 @@ function setLineHeight(event) {
       class="svg-rte-popover"
       :style="panelStyle"
       role="dialog"
-      :aria-label="openMenu === 'spacing' ? 'Erweiterte Texteinstellungen' : 'Effekte'"
+      :aria-label="{ spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte' }[openMenu]"
     >
       <header>
-        <strong>{{ openMenu === 'spacing' ? 'Erweiterte Texteinstellungen' : 'Effekte' }}</strong>
+        <strong>{{ { spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte' }[openMenu] }}</strong>
         <button type="button" aria-label="Menü schließen" @click="openMenu = null">×</button>
       </header>
       <template v-if="openMenu === 'spacing'">
@@ -339,6 +380,40 @@ function setLineHeight(event) {
             >
           </span>
         </label>
+      </template>
+      <template v-else-if="openMenu === 'curve'">
+        <div class="svg-rte-curve-modes" role="group" aria-label="Krümmungsmodus">
+          <button
+            v-for="mode in [{ value: 'none', label: 'Gerade' }, { value: 'arc', label: 'Bogen' }, { value: 'circle', label: 'Kreis' }]"
+            :key="mode.value"
+            type="button"
+            :class="{ active: curve.mode === mode.value }"
+            :aria-pressed="curve.mode === mode.value"
+            @mousedown.prevent
+            @click="setCurveMode(mode.value)"
+          >{{ mode.label }}</button>
+        </div>
+        <label v-if="curve.mode === 'arc'" class="svg-rte-control">
+          <span>Bogenwinkel</span>
+          <span class="svg-rte-control-inputs">
+            <input type="range" min="-359" max="359" step="1" :value="curve.angle" aria-label="Bogenwinkel" @input="setCurveAngle">
+            <input type="number" min="-359" max="359" step="1" :value="curve.angle" aria-label="Bogenwinkel in Grad" @change="setCurveAngle">
+            <span>°</span>
+          </span>
+        </label>
+        <template v-if="curve.mode === 'circle'">
+          <label class="svg-rte-control">
+            <span>Startwinkel</span>
+            <input type="number" step="1" :value="curve.startAngle" aria-label="Startwinkel in Grad" @change="setStartAngle">
+          </label>
+          <label class="svg-rte-control">
+            <span>Richtung</span>
+            <select :value="curve.angle < 0 ? 'negative' : 'positive'" aria-label="Kreisrichtung" @change="setCurveDirection">
+              <option value="positive">Positiv</option>
+              <option value="negative">Negativ</option>
+            </select>
+          </label>
+        </template>
       </template>
       <template v-else>
         <div class="svg-rte-effect-grid" role="group" aria-label="Texteffekt auswählen">
@@ -543,6 +618,24 @@ input {
   letter-spacing: 1px;
 }
 
+.svg-rte-curve-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  fill: currentColor;
+  font: 700 13px sans-serif;
+}
+
+.svg-rte-curve-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
 button.has-effect {
   border-color: #1d4ed8;
 }
@@ -578,6 +671,11 @@ button.has-effect {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+.svg-rte-curve-modes {
+  display: flex;
+  gap: 6px;
 }
 
 .svg-rte-effect-tile {

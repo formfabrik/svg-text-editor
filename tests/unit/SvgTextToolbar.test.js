@@ -46,6 +46,16 @@ async function click(host, selector) {
 }
 
 describe('compact text palette', () => {
+  it.each([['inline', 200], ['floating', 156]])('passes the %s text box height and curve to the real core', async (toolbar, height) => {
+    const { host, editor } = await mountEditor(toolbar);
+    await click(host, 'button[aria-label="Krümmung"]');
+    await click(host, '[aria-label="Krümmungsmodus"] button:nth-child(2)');
+    expect(editor.getLayoutSnapshot()).toMatchObject({
+      version: 2,
+      layout: { height, curve: { mode: 'arc', angle: 90, startAngle: 0 } },
+    });
+  });
+
   it('toggles strikethrough after underline and handles mixed selections', async () => {
     const { host, editor } = await mountEditor();
     const button = host.querySelector('[aria-label="Durchgestrichen"]');
