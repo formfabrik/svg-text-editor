@@ -553,6 +553,7 @@ export class SvgTextEditor {
         ? mk('textPath', { href: `#${this.curveLayout.pathId}`, startOffset: anchor === 'middle' ? '50%' : anchor === 'end' ? '100%' : '0%' }, t)
         : t;
       let off = 0, i = l.s;
+      const spanFilters = [];
       while (i < l.e) {
         let j = i + 1;
         while (j < l.e && this.st[j] === this.st[i]) j++;
@@ -562,8 +563,25 @@ export class SvgTextEditor {
           str += this.curveLayout && this.chars[k] === '\n' ? ' ' : this.chars[k];
         }
         const ts = mk('tspan', {}, content); this._applyStyle(ts, this.st[i]); ts.textContent = str;
-        if (this.st[i].effect !== 'none') ts.setAttribute('filter', effectFilter(this.st[i]));
+        spanFilters.push(this.st[i].effect !== 'none' ? effectFilter(this.st[i]) : null);
         i = j;
+      }
+      const layers = new Set(spanFilters.filter(Boolean));
+      if (layers.size === 1 && spanFilters.every((filter) => filter === spanFilters[0])) {
+        t.setAttribute('filter', spanFilters[0]);
+      } else if (layers.size) {
+        // Firefox ignores filters on tspan. Keep complete text layout in each effect layer.
+        for (const filter of layers) {
+          const layer = t.cloneNode(true);
+          layer.setAttribute('filter', filter);
+          layer.querySelectorAll('tspan').forEach((span, index) => {
+            if (spanFilters[index] !== filter) span.setAttribute('visibility', 'hidden');
+          });
+          textParent.appendChild(layer);
+        }
+        t.querySelectorAll('tspan').forEach((span, index) => {
+          if (spanFilters[index]) span.setAttribute('visibility', 'hidden');
+        });
       }
       // Manche Engines zählen Code Points statt UTF-16-Einheiten
       if (t.getNumberOfChars() !== off) l.offs = l.offs.map((_, k) => k);

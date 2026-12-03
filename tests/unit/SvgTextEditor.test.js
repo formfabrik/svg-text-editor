@@ -104,7 +104,7 @@ describe('SvgTextEditor', () => {
     expect(textPath.getAttribute('href')).toBe(`#${path.id}`);
     expect(textPath.textContent).toBe('A B');
     expect(textPath.querySelector('tspan').getAttribute('font-weight')).toBe('bold');
-    expect(textPath.querySelector('[filter]')).not.toBeNull();
+    expect(editor.textGroup.querySelector('text[filter] textPath')).not.toBeNull();
     expect(editor.textGroup.querySelector('clipPath rect').getAttribute('height')).toBe('120');
     expect(editor.getText()).toBe('A\nB');
     expect(editor.getLayoutSnapshot()).toMatchObject({ version: 2, layout: { curve: { mode: 'arc' } } });
@@ -215,8 +215,9 @@ describe('SvgTextEditor', () => {
 
     expect(editor.getLayoutSnapshot().lines).toEqual(before);
     const filter = editor.textGroup.querySelector('filter');
-    const tspan = editor.textGroup.querySelector('tspan');
-    expect(tspan.getAttribute('filter')).toBe(`url(#${filter.id})`);
+    const text = editor.textGroup.querySelector('text');
+    expect(text.getAttribute('filter')).toBe(`url(#${filter.id})`);
+    expect(text.querySelector('[filter]')).toBeNull();
     expect(filter.querySelector('feFlood').getAttribute('flood-color')).toBe('#2563eb');
     expect(filter.querySelectorAll('feOffset')).toHaveLength(effect === 'echo' ? 2 : 1);
     expect(Number(filter.querySelector('feOffset').getAttribute('dx'))).toBe(
@@ -248,12 +249,42 @@ describe('SvgTextEditor', () => {
         { text: 'C', effect: 'shadow', effectOffset: 5 },
       ],
     });
+
     editor.selectAll();
     expect(editor.getFormat().mixed).toMatchObject({ effect: true, effectOffset: true });
     expect(editor.textGroup.querySelectorAll('filter')).toHaveLength(2);
     editor.format({ effect: 'glow', effectOffset: 0 });
     expect(editor.getRuns()).toHaveLength(1);
     expect(editor.getFormat().mixed.effect).toBeUndefined();
+  });
+
+  it('renders mixed colors and effects on text layers while preserving shaped character positions', () => {
+    const editor = createEditor({
+      align: 'center', width: 200,
+      runs: [{ text: 'AB' }, { text: 'CD', fill: '#ff0000' }, { text: 'EF', fill: '#00ff00' }],
+    });
+    const before = editor.getLayoutSnapshot().lines;
+    editor.anchor = 2;
+    editor.head = 4;
+    editor.format({ effect: 'shadow', effectColor: '#0000ff' });
+    editor.anchor = 4;
+    editor.head = 6;
+    editor.format({ effect: 'glow', effectColor: '#ff00ff' });
+
+    expect(editor.getLayoutSnapshot().lines).toEqual(before);
+    expect(editor.textGroup.querySelectorAll('tspan[filter]')).toHaveLength(0);
+    const layers = [...editor.textGroup.querySelectorAll('text[filter]')];
+    expect(layers).toHaveLength(2);
+    expect(layers.map((layer) => [...layer.querySelectorAll('tspan:not([visibility="hidden"])')]
+      .map((span) => [span.textContent, span.getAttribute('fill')]))).toEqual([
+      [['CD', '#ff0000']], [['EF', '#00ff00']],
+    ]);
+    expect(layers.every((layer) => layer.textContent === 'ABCDEF')).toBe(true);
+    const base = editor.lines[0].node;
+    expect([...base.querySelectorAll('tspan:not([visibility="hidden"])')]
+      .map((span) => span.textContent)).toEqual(['AB']);
+    expect([...editor.textGroup.querySelectorAll('feFlood')]
+      .map((flood) => flood.getAttribute('flood-color'))).toEqual(['#0000ff', '#ff00ff']);
   });
 
   it.each(['center', 'right'])('keeps unwrapped %s-aligned effects inside the filter region', (align) => {

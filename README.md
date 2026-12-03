@@ -103,7 +103,9 @@ Their defaults are `#808080` (RGB 128 gray) and `1`.
 
 Shadow, glow and echo are stored per run and rendered with native SVG filters.
 Their definitions are included inside `editor.textGroup`, so exporting that
-group preserves the effects without CSS or external resources:
+group preserves the effects without CSS or external resources. Filters are
+applied to complete SVG text elements for Firefox compatibility; mixed effects
+use separate text layers that preserve the original character positions:
 
 ```js
 const runs = [{
