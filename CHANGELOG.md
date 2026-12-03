@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- Searchable font menu with configurable SVG previews and lazy loading of font files.
+- Font loading error notifications and `waitForFonts()` for export readiness.
+- Documentation for storing and restoring text, alignment, line height and curve settings together.
+
+### Changed
+
+- The playground displays the embedded editor's current content and layout snapshot, including curve parameters.
+- npm releases use the `latest` distribution tag.
+
+### Fixed
+
+- Text effects render in Firefox and preserve character positions when effects are mixed.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added
