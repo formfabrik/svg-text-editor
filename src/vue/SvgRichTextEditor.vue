@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import SvgRichText from './SvgRichText.vue';
 import SvgTextToolbar from './SvgTextToolbar.vue';
+import { loadFont } from './loadFont.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -39,16 +40,18 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['update:modelValue', 'update:align', 'update:lineHeight', 'update:curve', 'selection', 'focus', 'blur', 'escape', 'overflow']);
+const emit = defineEmits(['update:modelValue', 'update:align', 'update:lineHeight', 'update:curve', 'selection', 'focus', 'blur', 'escape', 'overflow', 'font-error']);
 const root = ref(null);
 const editor = ref(null);
 const toolbarElement = ref(null);
 const active = ref(false);
 const overflow = ref(false);
+const fontError = ref(null);
 const selection = ref({ start: 0, end: 0, format: { mixed: {} } });
 const currentAlign = ref(props.align);
 const currentLineHeight = ref(props.lineHeight);
 const currentCurve = ref({ ...props.curve });
+const fontLoads = new Map();
 let blurTimer = null;
 
 watch(() => props.align, (value) => {
@@ -71,7 +74,10 @@ function handleDocumentFocus(event) {
   if (active.value && !containsFocus(event.target)) active.value = false;
 }
 
-onMounted(() => document.addEventListener('focusin', handleDocumentFocus));
+onMounted(() => {
+  document.addEventListener('focusin', handleDocumentFocus);
+  loadUsedFonts();
+});
 
 onBeforeUnmount(() => {
   if (blurTimer) clearTimeout(blurTimer);
@@ -164,16 +170,48 @@ function setAlign(align) {
   editor.value?.focus();
 }
 
-async function setFont(family) {
+function ensureFont(family) {
+  const option = props.fontOptions.find((item) => (typeof item === 'string' ? item : item.value) === family);
+  const key = option?.faces ? JSON.stringify([family, option.faces]) : null;
+  if (key && fontLoads.has(key)) return fontLoads.get(key);
+  const promise = loadFont(family, option, props.fontSize).then(() => {
+    if (fontError.value?.family === family) fontError.value = null;
+    editor.value?.refresh();
+    return true;
+  }).catch((error) => {
+    if (key) fontLoads.delete(key);
+    fontError.value = { family, error };
+    emit('font-error', { family, error });
+    return false;
+  });
+  if (key) fontLoads.set(key, promise);
+  return promise;
+}
+
+function loadUsedFonts() {
+  const families = new Set([props.fontFamily, ...props.modelValue.map((run) => run.family).filter(Boolean)]);
+  for (const family of families) {
+    const option = props.fontOptions.find((item) => typeof item === 'object' && item.value === family);
+    if (option?.faces) ensureFont(family);
+  }
+}
+watch(() => [props.modelValue, props.fontFamily, props.fontOptions], loadUsedFonts, { deep: true });
+
+function setFont(family) {
   editor.value?.format({ family });
   editor.value?.focus();
-  if (document.fonts) {
-    await Promise.all([
-      document.fonts.load(`400 ${props.fontSize}px "${family}"`),
-      document.fonts.load(`700 ${props.fontSize}px "${family}"`),
-    ]);
-    editor.value?.refresh();
-  }
+  ensureFont(family);
+}
+
+async function waitForFonts() {
+  const runs = editor.value?.editor()?.getRuns() ?? props.modelValue;
+  const families = new Set([
+    props.fontFamily,
+    ...runs.map((run) => run.family).filter(Boolean),
+    selection.value.format.family,
+  ].filter(Boolean));
+  const results = await Promise.all([...families].map(ensureFont));
+  if (results.includes(false)) throw new Error('Nicht alle Schriften konnten geladen werden.');
 }
 
 defineExpose({
@@ -188,6 +226,7 @@ defineExpose({
   undo: () => editor.value?.undo(),
   redo: () => editor.value?.redo(),
   refresh: () => editor.value?.refresh(),
+  waitForFonts,
   editor: () => editor.value?.editor(),
 });
 </script>
@@ -281,6 +320,7 @@ defineExpose({
         />
       </svg>
       <p v-if="overflow" class="svg-rte-overflow" role="status">Der Text passt nicht vollständig auf die Krümmung.</p>
+      <p v-if="fontError" class="svg-rte-overflow" role="alert">Die Schrift „{{ fontError.family }}“ konnte nicht geladen werden.</p>
     </div>
   </div>
 </template>

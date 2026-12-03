@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = defineProps({
   format: { type: Object, default: () => ({ mixed: {} }) },
@@ -32,6 +32,9 @@ const root = ref(null);
 const panel = ref(null);
 const openMenu = ref(null);
 const panelStyle = ref({});
+const fontSearch = ref('');
+const fontSearchInput = ref(null);
+const failedPreviews = ref(new Set());
 let menuTrigger = null;
 const effects = [
   { value: 'none', label: 'Ohne' },
@@ -84,6 +87,10 @@ function toggleMenu(name, event) {
     maxHeight: `${Math.max(0, above ? rect.top - 20 : availableBelow)}px`,
   };
   openMenu.value = name;
+  if (name === 'fonts') {
+    fontSearch.value = '';
+    nextTick(() => fontSearchInput.value?.focus());
+  }
 }
 
 onMounted(() => {
@@ -134,6 +141,34 @@ const displayedFontOptions = computed(() => {
   }
   return options;
 });
+const filteredFontOptions = computed(() => {
+  const search = fontSearch.value.trim().toLocaleLowerCase();
+  return displayedFontOptions.value.filter((option) => optionLabel(option).toLocaleLowerCase().includes(search));
+});
+const currentFontLabel = computed(() => {
+  if (isMixed('family')) return '–';
+  const option = displayedFontOptions.value.find((item) => optionValue(item) === props.format.family);
+  return option ? optionLabel(option) : 'Schriftart';
+});
+function selectFont(option) {
+  openMenu.value = null;
+  emit('font', optionValue(option));
+}
+function previewFailed(option) {
+  failedPreviews.value = new Set([...failedPreviews.value, option.previewUrl]);
+}
+function navigateFonts(event) {
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
+  const index = buttons.indexOf(document.activeElement);
+  let next;
+  if (event.key === 'ArrowDown') next = Math.min(index + 1, buttons.length - 1);
+  else if (event.key === 'ArrowUp') next = Math.max(index - 1, 0);
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = buttons.length - 1;
+  else return;
+  event.preventDefault();
+  buttons[next]?.focus();
+}
 const displayedFontSizeOptions = computed(() => {
   const sizes = props.fontSizeOptions.map(Number).filter((size) => Number.isFinite(size) && size > 0);
   const currentSize = Number(props.format.size);
@@ -264,22 +299,18 @@ function setCurveDirection(event) {
         @input="$emit('color', $event.target.value)"
       >
     </label>
-    <label v-if="fontOptions.length" :class="{ mixed: isMixed('family') }">
-      <span class="sr-only">Schriftart</span>
-      <select
-        :value="format.family"
-        aria-label="Schriftart"
-        @change="$emit('font', $event.target.value)"
-      >
-        <option
-          v-for="option in displayedFontOptions"
-          :key="optionValue(option)"
-          :value="optionValue(option)"
-        >
-          {{ optionLabel(option) }}
-        </option>
-      </select>
-    </label>
+    <button
+      v-if="fontOptions.length"
+      type="button"
+      class="svg-rte-font-trigger"
+      aria-label="Schriftart"
+      :aria-description="currentFontLabel"
+      aria-haspopup="dialog"
+      :aria-expanded="openMenu === 'fonts'"
+      :class="{ mixed: isMixed('family') }"
+      @mousedown.prevent
+      @click="toggleMenu('fonts', $event)"
+    >{{ currentFontLabel }} <span aria-hidden="true">▾</span></button>
     <label v-if="fontSizeOptions.length" :class="{ mixed: isMixed('size') }">
       <span class="sr-only">Schriftgröße</span>
       <select
@@ -338,13 +369,37 @@ function setCurveDirection(event) {
       class="svg-rte-popover"
       :style="panelStyle"
       role="dialog"
-      :aria-label="{ spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte' }[openMenu]"
+      :aria-label="{ spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart' }[openMenu]"
     >
       <header>
-        <strong>{{ { spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte' }[openMenu] }}</strong>
+        <strong>{{ { spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart' }[openMenu] }}</strong>
         <button type="button" aria-label="Menü schließen" @click="openMenu = null">×</button>
       </header>
-      <template v-if="openMenu === 'spacing'">
+      <template v-if="openMenu === 'fonts'">
+        <input ref="fontSearchInput" v-model="fontSearch" type="search" class="svg-rte-font-search" aria-label="Schriftarten suchen">
+        <div class="svg-rte-font-list" @keydown="navigateFonts">
+          <button
+            v-for="option in filteredFontOptions"
+            :key="optionValue(option)"
+            type="button"
+            :aria-label="optionLabel(option)"
+            :aria-pressed="!isMixed('family') && format.family === optionValue(option)"
+            @mousedown.prevent
+            @click="selectFont(option)"
+          >
+            <img
+              v-if="option.previewUrl && !failedPreviews.has(option.previewUrl)"
+              :src="option.previewUrl"
+              alt=""
+              loading="lazy"
+              @error="previewFailed(option)"
+            >
+            <span v-else :style="{ fontFamily: optionValue(option) }">{{ optionLabel(option) }}</span>
+          </button>
+          <p v-if="!filteredFontOptions.length">Keine Schriftarten gefunden.</p>
+        </div>
+      </template>
+      <template v-else-if="openMenu === 'spacing'">
         <label class="svg-rte-control" :class="{ mixed: isMixed('letterSpacing') }">
           <span>Buchstabenabstand</span>
           <span class="svg-rte-control-inputs">
@@ -638,6 +693,59 @@ input {
 
 button.has-effect {
   border-color: #1d4ed8;
+}
+
+.svg-rte-font-trigger {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.svg-rte-font-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+}
+
+.svg-rte-font-list {
+  display: grid;
+  margin-top: 8px;
+}
+
+.svg-rte-font-list button {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.svg-rte-font-list button:hover,
+.svg-rte-font-list button:focus-visible {
+  background: #e2e8f0;
+}
+
+.svg-rte-font-list button:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
+}
+
+.svg-rte-font-list button[aria-pressed='true'] {
+  background: #eff6ff;
+}
+
+.svg-rte-font-list img {
+  display: block;
+  max-width: 100%;
+  height: 24px;
+  object-fit: contain;
+  object-position: left center;
 }
 
 .svg-rte-popover {

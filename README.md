@@ -139,13 +139,45 @@ Custom font choices can be supplied without bundling fonts into the library:
 <SvgRichTextEditor
   v-model="runs"
   :font-options="[
-    { label: 'Inter', value: 'Inter' },
-    { label: 'Noto Sans', value: 'Noto Sans' },
+    { label: 'System Sans', value: 'sans-serif' },
+    {
+      label: 'Inter',
+      value: 'Inter',
+      previewUrl: '/fonts/inter-preview.svg',
+      faces: [
+        { url: '/fonts/inter-regular.woff2', weight: '400', style: 'normal' },
+        { url: '/fonts/inter-bold.woff2', weight: '700', style: 'normal' },
+        { url: '/fonts/inter-italic.woff2', weight: '400', style: 'italic' },
+      ],
+    },
   ]"
+  @font-error="({ family, error }) => console.error(`Unable to load ${family}`, error)"
 />
 ```
 
-The host application is responsible for loading these fonts before export.
+The searchable font menu displays `previewUrl` images without loading the font
+files. SVG previews should contain outlined glyphs rather than `<text>` that
+depends on the font. Without a preview, the label uses the named font if it is
+available; a broken image also falls back to the label. The application creates
+the previews and provides their URLs (for example from Strapi); the editor does
+not generate them. Preview images are fetched by the browser and should come
+from a trusted source.
+
+For options with `faces`, the editor loads the supplied files only when the font
+is used, including fonts already present in `modelValue`. All faces for that
+family are loaded together, registered with `document.fonts`, and reused. Use
+`weight` and `style` to describe the actual files; omitted values default to
+`400` and `normal`. Font files must be accessible to the browser with suitable
+CORS and CSP headers. Loading failures show an error and emit `font-error` with
+`{ family, error }`; a subsequent selection can retry. Existing string options
+and `{ label, value }` options still work with fonts provided by the host.
+
+SVG export references font family names; it does not embed the font files.
+The host application must ensure the fonts are available to the eventual SVG
+viewer, and wait for loading to finish before exporting. When using
+`SvgTextToolbar` separately, the host handles `@font` and font loading itself.
+The `SvgRichTextEditor` component exposes `await editorRef.waitForFonts()` for
+this purpose; it rejects if a required font fails to load.
 
 ## Editor inside an existing SVG
 

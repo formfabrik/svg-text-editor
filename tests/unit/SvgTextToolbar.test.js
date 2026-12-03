@@ -11,10 +11,12 @@ beforeEach(() => {
 afterEach(() => {
   app?.unmount();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  delete document.fonts;
   document.body.textContent = '';
 });
 
-async function mountEditor(toolbar = 'inline') {
+async function mountEditor(toolbar = 'inline', options = {}) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const lineHeight = ref(1.25);
@@ -28,6 +30,7 @@ async function mountEditor(toolbar = 'inline') {
       toolbar,
       lineHeight: lineHeight.value,
       'onUpdate:lineHeight': (value) => { lineHeight.value = value; },
+      ...options,
     }),
   });
   app.mount(host);
@@ -35,7 +38,7 @@ async function mountEditor(toolbar = 'inline') {
   editor.focus();
   editor.selectAll();
   await nextTick();
-  return { host, editor, lineHeight };
+  return { host, editor, lineHeight, component };
 }
 
 async function click(host, selector) {
@@ -46,6 +49,93 @@ async function click(host, selector) {
 }
 
 describe('compact text palette', () => {
+  it('previews and searches fonts without loading files until selection', async () => {
+    const loaded = [];
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { add: vi.fn(), load: vi.fn().mockResolvedValue([]), ready: Promise.resolve() },
+    });
+    vi.stubGlobal('FontFace', class {
+      constructor(family, source, descriptors) {
+        loaded.push({ family, source, descriptors });
+      }
+      async load() { return this; }
+    });
+    const { host, editor, component } = await mountEditor('inline', {
+      fontOptions: [
+        { label: 'Neue Schrift', value: 'Neue Schrift', previewUrl: '/preview.svg',
+          faces: [{ url: '/regular.woff2' }, { url: '/bold.woff2', weight: '700' }] },
+        { label: 'Serif', value: 'serif' },
+      ],
+    });
+    await click(host, '[aria-label="Schriftart"]');
+    expect(loaded).toHaveLength(0);
+    const preview = host.querySelector('img[src="/preview.svg"]');
+    expect(preview).not.toBeNull();
+    const search = host.querySelector('[aria-label="Schriftarten suchen"]');
+    search.value = 'neue';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(host.querySelectorAll('.svg-rte-font-list button')).toHaveLength(1);
+    await click(host, '.svg-rte-font-list button');
+    await vi.waitFor(() => expect(loaded).toHaveLength(2));
+    await component.waitForFonts();
+    expect(loaded).toHaveLength(2);
+    expect(editor.getRuns().every((run) => run.family === 'Neue Schrift')).toBe(true);
+    expect(loaded[1]).toMatchObject({ family: 'Neue Schrift', descriptors: { weight: '700', style: 'normal' } });
+  });
+
+  it('reports a font loading failure and falls back when a preview fails', async () => {
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { add: vi.fn(), load: vi.fn().mockResolvedValue([]), ready: Promise.resolve() },
+    });
+    vi.stubGlobal('FontFace', class {
+      async load() { throw new Error('font unavailable'); }
+    });
+    const onFontError = vi.fn();
+    const { host, component } = await mountEditor('inline', {
+      fontOptions: [{ label: 'Fehler', value: 'Broken', previewUrl: '/broken.svg',
+        faces: [{ url: '/broken.woff2' }] }],
+      onFontError,
+    });
+    await click(host, '[aria-label="Schriftart"]');
+    host.querySelector('img').dispatchEvent(new Event('error'));
+    await nextTick();
+    expect(host.querySelector('.svg-rte-font-list button[aria-label="Fehler"]').textContent).toContain('Fehler');
+    await click(host, '.svg-rte-font-list button[aria-label="Fehler"]');
+    await vi.waitFor(() => expect(onFontError).toHaveBeenCalled());
+    expect(host.querySelector('[role="alert"]').textContent).toContain('Broken');
+    await expect(component.waitForFonts()).rejects.toThrow();
+  });
+
+  it('loads configured fonts already used by an existing document', async () => {
+    let finish;
+    const loading = new Promise((resolve) => { finish = resolve; });
+    const add = vi.fn();
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { add, load: vi.fn().mockResolvedValue([]), ready: Promise.resolve() },
+    });
+    vi.stubGlobal('FontFace', class {
+      async load() { await loading; return this; }
+    });
+    const { editor, component } = await mountEditor('inline', {
+      modelValue: [{ text: 'Bestehender Text', family: 'Gespeichert' }],
+      fontOptions: [{ label: 'Gespeichert', value: 'Gespeichert',
+        faces: [{ url: '/saved.woff2' }] }],
+    });
+    const refresh = vi.spyOn(editor, 'refresh');
+    let ready = false;
+    const waiting = component.waitForFonts().then(() => { ready = true; });
+    await nextTick();
+    expect(ready).toBe(false);
+    finish();
+    await waiting;
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalled();
+  });
+
   it.each([['inline', 200], ['floating', 156]])('passes the %s text box height and curve to the real core', async (toolbar, height) => {
     const { host, editor } = await mountEditor(toolbar);
     await click(host, 'button[aria-label="Krümmung"]');
