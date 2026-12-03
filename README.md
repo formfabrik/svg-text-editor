@@ -77,6 +77,32 @@ also emits `overflow` with the reported boolean whenever it changes. Returning
 to straight text clears the status. Text beyond the path or fixed box remains
 in the model; switch to **Gerade** to inspect and edit any hidden text.
 
+The text `v-model` contains runs only; save the box-level settings separately.
+For example, store and restore them together in the host application:
+
+```vue
+<script setup>
+import { ref } from 'vue';
+
+const content = ref({
+  runs: [{ text: 'Curved text' }],
+  align: 'center',
+  lineHeight: 1.25,
+  curve: { mode: 'arc', angle: 90, startAngle: 0 },
+});
+// Save JSON.stringify(content.value); parse it back to restore the settings.
+</script>
+
+<template>
+  <SvgRichTextEditor
+    v-model="content.runs"
+    v-model:align="content.align"
+    v-model:line-height="content.lineHeight"
+    v-model:curve="content.curve"
+  />
+</template>
+```
+
 `v-model:line-height` controls line spacing for the complete text box as a
 font-size multiplier (default `1.25`). It can also be adjusted using the slider
 or numeric field in **Erweiterte Texteinstellungen**.

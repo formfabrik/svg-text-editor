@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import SvgRichTextEditor from '../../src/vue/SvgRichTextEditor.vue';
+import Playground from '../../playground/App.vue';
 
 let app;
 
@@ -49,6 +50,27 @@ async function click(host, selector) {
 }
 
 describe('compact text palette', () => {
+  it('updates the displayed saved content and snapshot for the embedded editor', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    app = createApp(Playground);
+    app.mount(host);
+    host.parentElement.querySelectorAll('textarea')[1].focus();
+    await nextTick();
+    await click(host, '[aria-label="Krümmung"]');
+    await click(host, '[aria-label="Krümmungsmodus"] button:nth-child(3)');
+    const angle = host.querySelector('[aria-label="Startwinkel in Grad"]');
+    angle.value = '45';
+    angle.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => {
+      const content = JSON.parse(host.querySelector('[aria-label="Inhalt der einbettbaren Komponente"]').textContent);
+      const snapshot = JSON.parse(host.querySelector('[aria-label="Layout-Snapshot der einbettbaren Komponente"]').textContent);
+      expect(content.curve).toEqual({ mode: 'circle', angle: 90, startAngle: 45 });
+      expect(snapshot.layout.curve).toEqual(content.curve);
+      expect(snapshot.runs.map((run) => run.text).join('')).toBe(content.runs.map((run) => run.text).join(''));
+    });
+  });
+
   it('previews and searches fonts without loading files until selection', async () => {
     const loaded = [];
     Object.defineProperty(document, 'fonts', {

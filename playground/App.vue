@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { SvgRichText, SvgRichTextEditor } from '../src/vue/index.js';
 
 const editor = ref(null);
@@ -9,11 +9,17 @@ const editorWidth = ref(500);
 const resizing = ref(false);
 const selection = ref({ start: 0, end: 0, format: {} });
 const layoutSnapshot = ref(null);
-const moduleRuns = ref([
-  { text: 'Klicke in diesen Editor. ' },
-  { text: 'Die Palette erscheint automatisch.', bold: true },
-]);
-const moduleAlign = ref('left');
+const moduleEditor = ref(null);
+const moduleSnapshot = ref(null);
+const moduleContent = ref({
+  runs: [
+    { text: 'Klicke in diesen Editor. ' },
+    { text: 'Die Palette erscheint automatisch.', bold: true },
+  ],
+  align: 'left',
+  lineHeight: 1.25,
+  curve: { mode: 'none', angle: 90, startAngle: 0 },
+});
 const runs = ref([
   { text: 'Hallo ' },
   { text: 'SVG', bold: true, fill: '#2563eb' },
@@ -28,6 +34,14 @@ const currentColor = computed(() => {
   return /^#[0-9a-f]{6}$/i.test(fill) ? fill : '#000000';
 });
 const currentFont = computed(() => selection.value.format.family || 'sans-serif');
+
+async function captureModuleSnapshot() {
+  await nextTick();
+  moduleSnapshot.value = moduleEditor.value?.getLayoutSnapshot() ?? null;
+}
+
+onMounted(captureModuleSnapshot);
+watch(moduleContent, captureModuleSnapshot, { deep: true, flush: 'post' });
 
 function isActive(property) {
   return !isMixed(property) && !!selection.value.format[property];
@@ -221,8 +235,11 @@ function resizeWithKeyboard(event) {
 
     <h2>Einbettbare Vue-Komponente</h2>
     <SvgRichTextEditor
-      v-model="moduleRuns"
-      v-model:align="moduleAlign"
+      ref="moduleEditor"
+      v-model="moduleContent.runs"
+      v-model:align="moduleContent.align"
+      v-model:line-height="moduleContent.lineHeight"
+      v-model:curve="moduleContent.curve"
       :width="700"
       :height="220"
       :font-size="20"
@@ -233,5 +250,11 @@ function resizeWithKeyboard(event) {
         { label: 'Noto Sans', value: 'Noto Sans' },
       ]"
     />
+
+    <h3>Aktueller Inhalt der einbettbaren Komponente</h3>
+    <pre aria-label="Inhalt der einbettbaren Komponente">{{ JSON.stringify(moduleContent, null, 2) }}</pre>
+
+    <h3>Layout-Snapshot der einbettbaren Komponente</h3>
+    <pre aria-label="Layout-Snapshot der einbettbaren Komponente">{{ JSON.stringify(moduleSnapshot, null, 2) }}</pre>
   </main>
 </template>

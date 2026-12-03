@@ -115,6 +115,26 @@ describe('SvgTextEditor', () => {
     expect(editor.getText()).toBe('A\nB');
   });
 
+  it.each([
+    { mode: 'arc', angle: -120, startAngle: 0 },
+    { mode: 'circle', angle: -90, startAngle: 45 },
+  ])('restores curved text and its layout from saved content: $mode', (curve) => {
+    const editor = createEditor({
+      runs: [{ text: 'Erste\nZeile', bold: true }, { text: ' zwei', fill: '#2563eb' }],
+      width: 240, curveHeight: 160, align: 'center', curve,
+    });
+    const content = JSON.parse(JSON.stringify({
+      runs: editor.getRuns(), align: editor.o.align, curve: editor.o.curve,
+    }));
+    const restored = createEditor({ ...content, width: 240, curveHeight: 160 });
+    const snapshot = restored.getLayoutSnapshot();
+    expect(snapshot.layout.curve).toEqual(curve);
+    expect(snapshot.layout.align).toBe('center');
+    expect(snapshot.runs).toEqual(editor.getRuns());
+    expect(snapshot.path).toBe(editor.getLayoutSnapshot().path);
+    expect(restored.getText()).toBe('Erste\nZeile zwei');
+  });
+
   it('supports a full circle, selection, editing and overflow notification', () => {
     vi.spyOn(Element.prototype, 'animate').mockReturnValue({ cancel() {} });
     const changes = [];
