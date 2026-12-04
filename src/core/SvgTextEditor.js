@@ -10,6 +10,12 @@
 const SVG = 'http://www.w3.org/2000/svg';
 const XML = 'http://www.w3.org/XML/1998/namespace';
 const MIME = 'application/x-svg-text-editor';
+const graphemeSegmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+const splitGraphemes = (text) => graphemeSegmenter
+  ? Array.from(graphemeSegmenter.segment(text), ({ segment }) => segment)
+  : Array.from(text);
 let nextEditorId = 0;
 const EFFECT_DEFAULTS = {
   effect: 'none', effectColor: '#000000', effectOffset: 4,
@@ -73,6 +79,7 @@ export class SvgTextEditor {
 
   get textGroup() { return this.gText; } // enthält die fertigen nativen <text>-Elemente
   getText() { return this.chars.join(''); }
+  insertText(text, format) { this._insertText(String(text), false, format); this.focus(); }
 
   getRuns(a = 0, b = this.chars.length) {
     const out = [];
@@ -344,7 +351,7 @@ export class SvgTextEditor {
     this.chars = []; this.st = [];
     for (const r of runs) {
       const { text = '', ...p } = r, s = this._style(p);
-      for (const c of Array.from(String(text).replace(/\r\n?/g, '\n'))) { this.chars.push(c); this.st.push(s); }
+      for (const c of splitGraphemes(String(text).replace(/\r\n?/g, '\n'))) { this.chars.push(c); this.st.push(s); }
     }
     this.anchor = Math.min(this.anchor, this.chars.length);
     this.head = Math.min(this.head, this.chars.length);
@@ -552,14 +559,18 @@ export class SvgTextEditor {
       const content = this.curveLayout
         ? mk('textPath', { href: `#${this.curveLayout.pathId}`, startOffset: anchor === 'middle' ? '50%' : anchor === 'end' ? '100%' : '0%' }, t)
         : t;
-      let off = 0, i = l.s;
+      let off = 0, codePointOff = 0, i = l.s;
+      const codePointOffsets = [];
       const spanFilters = [];
       while (i < l.e) {
         let j = i + 1;
         while (j < l.e && this.st[j] === this.st[i]) j++;
         let str = '';
         for (let k = i; k < j; k++) {
-          l.offs.push(off); off += this.chars[k].length;
+          l.offs.push(off);
+          codePointOffsets.push(codePointOff);
+          off += this.chars[k].length;
+          codePointOff += Array.from(this.chars[k]).length;
           str += this.curveLayout && this.chars[k] === '\n' ? ' ' : this.chars[k];
         }
         const ts = mk('tspan', {}, content); this._applyStyle(ts, this.st[i]); ts.textContent = str;
@@ -583,8 +594,17 @@ export class SvgTextEditor {
           if (spanFilters[index]) span.setAttribute('visibility', 'hidden');
         });
       }
-      // Manche Engines zählen Code Points statt UTF-16-Einheiten
-      if (t.getNumberOfChars() !== off) l.offs = l.offs.map((_, k) => k);
+      const addressableChars = t.getNumberOfChars();
+      if (addressableChars !== off) {
+        l.offs = addressableChars === l.e - l.s
+          ? l.offs.map((_, k) => k)
+          : codePointOffsets;
+        l.endOff = addressableChars === l.e - l.s
+          ? l.e - l.s - 1
+          : codePointOff - 1;
+      } else {
+        l.endOff = off - 1;
+      }
     }
     if (this.curveLayout) this._curvePositions();
     else this._setOverflow(false);
@@ -636,7 +656,7 @@ export class SvgTextEditor {
     if (!n) xs.push(l.ax);
     else {
       for (let k = 0; k < n; k++) xs.push(l.node.getExtentOfChar(l.offs[k]).x);
-      const last = l.node.getExtentOfChar(l.offs[n - 1]);
+      const last = l.node.getExtentOfChar(l.endOff);
       xs.push(last.x + last.width);
     }
     return (l.xs = xs);
@@ -770,17 +790,23 @@ export class SvgTextEditor {
     this._render(); this._update(); this.o.onChange(this.getRuns());
   }
   _replace(a, b, cs, ss, merge) { this._snap(merge); this._splice(a, b, cs, ss); }
-  _insertText(str, merge = true) {
+  _insertText(str, merge = true, format) {
     str = str.replace(/\r\n?/g, '\n');
     if (!str) return;
-    const [a, b] = this._rng(), s = this._ctxStyle(), cs = Array.from(str);
+    const [a, b] = this._rng(), currentStyle = this._ctxStyle();
+    const s = format ? this._style({ ...currentStyle, ...format }) : currentStyle;
+    const cs = splitGraphemes(str);
     this._replace(a, b, cs, cs.map(() => s), merge);
+    if (format && format.family && format.family !== currentStyle.family) {
+      this.pend = currentStyle;
+      this._update();
+    }
   }
   _insertRuns(runs) {
     const cs = [], ss = [];
     for (const r of runs) {
       const { text = '', ...p } = r, s = this._style(p);
-      for (const c of Array.from(text)) { cs.push(c); ss.push(s); }
+      for (const c of splitGraphemes(text)) { cs.push(c); ss.push(s); }
     }
     const [a, b] = this._rng();
     this._replace(a, b, cs, ss, false);
@@ -878,7 +904,7 @@ export class SvgTextEditor {
     this.comp = { start: a, len: 0, style };
   }
   _compUpdate(v) {
-    const c = this.comp, cs = Array.from(v);
+    const c = this.comp, cs = splitGraphemes(v);
     this._splice(c.start, c.start + c.len, cs, cs.map(() => c.style));
     c.len = cs.length;
   }

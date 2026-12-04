@@ -187,6 +187,24 @@ describe('compact text palette', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('searches and inserts an emoji at the current selection', async () => {
+    const { host, editor } = await mountEditor('inline', { emojiFontFamily: 'Noto Emoji' });
+    await click(host, '[aria-label="Emoji einfügen"]');
+    const search = host.querySelector('[aria-label="Emojis suchen"]');
+    search.value = 'daumen hoch';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    const emoji = host.querySelector('[aria-label="👍 daumen hoch gut"]');
+    expect(emoji).not.toBeNull();
+    emoji.click();
+    await nextTick();
+    expect(editor.getText()).toBe('👍');
+    expect(editor.getRuns()[0].family).toBe('Noto Emoji');
+    editor.insertText('x');
+    expect(editor.getRuns().map((run) => run.family)).toEqual(['Noto Emoji', 'sans-serif']);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it.each(['inline', 'floating'])('moves spacing and exclusive effects into %s popovers', async (toolbar) => {
     const { host, editor, lineHeight } = await mountEditor(toolbar);
     expect(host.querySelector('[aria-label="Outline-Farbe"]')).toBeNull();

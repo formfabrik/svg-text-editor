@@ -73,6 +73,7 @@ defineExpose({
   getLayoutSnapshot: () => ed && ed.getLayoutSnapshot(),
   undo: () => ed && ed.undoOp(),
   redo: () => ed && ed.redoOp(),
+  insertText: (text, format) => ed && ed.insertText(text, format),
   focus: () => ed && ed.focus(),
   refresh: () => ed && ed.refresh(),
   editor: () => ed, // Zugriff auf die Instanz, z. B. ed.textGroup für den Export

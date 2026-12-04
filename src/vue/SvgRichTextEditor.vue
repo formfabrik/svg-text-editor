@@ -26,6 +26,7 @@ const props = defineProps({
     validator: (value) => ['floating', 'inline', 'none'].includes(value),
   },
   toolbarMinWidth: { type: Number, default: 160 },
+  emojiFontFamily: { type: String, default: '' },
   fontOptions: {
     type: Array,
     default: () => [
@@ -189,13 +190,17 @@ function ensureFont(family) {
 }
 
 function loadUsedFonts() {
-  const families = new Set([props.fontFamily, ...props.modelValue.map((run) => run.family).filter(Boolean)]);
+  const families = new Set([
+    props.fontFamily,
+    props.emojiFontFamily,
+    ...props.modelValue.map((run) => run.family).filter(Boolean),
+  ].filter(Boolean));
   for (const family of families) {
     const option = props.fontOptions.find((item) => typeof item === 'object' && item.value === family);
     if (option?.faces) ensureFont(family);
   }
 }
-watch(() => [props.modelValue, props.fontFamily, props.fontOptions], loadUsedFonts, { deep: true });
+watch(() => [props.modelValue, props.fontFamily, props.emojiFontFamily, props.fontOptions], loadUsedFonts, { deep: true });
 
 function setFont(family) {
   editor.value?.format({ family });
@@ -203,10 +208,20 @@ function setFont(family) {
   ensureFont(family);
 }
 
+function insertText(text, format) {
+  if (format?.family) ensureFont(format.family);
+  editor.value?.editor()?.insertText(text, format);
+}
+
+function insertEmoji(text, family) {
+  insertText(text, family ? { family } : undefined);
+}
+
 async function waitForFonts() {
   const runs = editor.value?.editor()?.getRuns() ?? props.modelValue;
   const families = new Set([
     props.fontFamily,
+    props.emojiFontFamily,
     ...runs.map((run) => run.family).filter(Boolean),
     selection.value.format.family,
   ].filter(Boolean));
@@ -225,6 +240,7 @@ defineExpose({
   getLayoutSnapshot: () => editor.value?.getLayoutSnapshot(),
   undo: () => editor.value?.undo(),
   redo: () => editor.value?.redo(),
+  insertText,
   refresh: () => editor.value?.refresh(),
   waitForFonts,
   editor: () => editor.value?.editor(),
@@ -241,6 +257,7 @@ defineExpose({
         :curve="currentCurve"
         :font-options="fontOptions"
         :font-size-options="fontSizeOptions"
+        :emoji-font-family="emojiFontFamily"
         @toggle="toggle"
         @color="setColor"
         @outline-color="setOutlineColor"
@@ -252,6 +269,7 @@ defineExpose({
         @font="setFont"
         @size="setSize"
         @align="setAlign"
+        @insert-text="insertEmoji"
       >
         <slot name="toolbar" />
       </SvgTextToolbar>
@@ -271,6 +289,7 @@ defineExpose({
             :curve="currentCurve"
             :font-options="fontOptions"
             :font-size-options="fontSizeOptions"
+            :emoji-font-family="emojiFontFamily"
             @toggle="toggle"
             @color="setColor"
             @outline-color="setOutlineColor"
@@ -282,6 +301,7 @@ defineExpose({
             @font="setFont"
             @size="setSize"
             @align="setAlign"
+            @insert-text="insertEmoji"
           >
             <slot name="toolbar" />
           </SvgTextToolbar>

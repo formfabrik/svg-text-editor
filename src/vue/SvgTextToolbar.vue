@@ -1,6 +1,67 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
+const emojiCategories = [
+  {
+    id: 'faces', label: 'Gesichter', icon: '😀', emojis: [
+      ['😀', 'grinsen lachen'], ['😃', 'lachen'], ['😄', 'lachen'], ['😁', 'grinsen'], ['😆', 'lachen'],
+      ['😅', 'lachen schweiß'], ['😂', 'tränen lachen'], ['🙂', 'lächeln'], ['🙃', 'umgedreht'],
+      ['😉', 'zwinkern'], ['😊', 'lächeln'], ['😍', 'herz augen liebe'], ['🥰', 'liebe herz'],
+      ['😘', 'kuss'], ['😎', 'sonnenbrille cool'], ['🤔', 'denken'], ['🤗', 'umarmung'],
+      ['😭', 'weinen traurig'], ['😡', 'wütend ärger'], ['🥳', 'feiern party'], ['😴', 'schlafen'],
+      ['🤩', 'stern begeistert'], ['😇', 'engel'], ['🙄', 'augenrollen'], ['🤯', 'überrascht kopf'],
+    ],
+  },
+  {
+    id: 'hands', label: 'Gesten', icon: '👋', emojis: [
+      ['👋', 'winken hallo'], ['👍', 'daumen hoch gut'], ['👎', 'daumen runter schlecht'], ['👏', 'klatschen'],
+      ['🙌', 'hände hoch jubeln'], ['🙏', 'danke bitte beten'], ['💪', 'kraft stark'], ['🤝', 'händedruck'],
+      ['🫶', 'herz hände'], ['👌', 'okay'], ['✌️', 'frieden sieg'], ['🤞', 'glück'],
+      ['👆', 'finger oben'], ['👇', 'finger unten'], ['👉', 'finger rechts'], ['👈', 'finger links'],
+    ],
+  },
+  {
+    id: 'hearts', label: 'Herzen', icon: '❤️', emojis: [
+      ['❤️', 'rotes herz liebe'], ['🧡', 'oranges herz'], ['💛', 'gelbes herz'], ['💚', 'grünes herz'],
+      ['💙', 'blaues herz'], ['💜', 'lila herz'], ['🖤', 'schwarzes herz'], ['🤍', 'weißes herz'],
+      ['💔', 'gebrochenes herz liebeskummer'], ['💕', 'zwei herzen'], ['💖', 'glitzer herz'],
+      ['💘', 'herz pfeil liebe'], ['💝', 'geschenk herz'],
+    ],
+  },
+  {
+    id: 'animals', label: 'Tiere', icon: '🐻', emojis: [
+      ['🐶', 'hund'], ['🐱', 'katze'], ['🐭', 'maus'], ['🐹', 'hamster'], ['🐰', 'hase'],
+      ['🦊', 'fuchs'], ['🐻', 'bär'], ['🐼', 'panda'], ['🐨', 'koala'], ['🦁', 'löwe'],
+      ['🐸', 'frosch'], ['🐵', 'affe'], ['🐧', 'pinguin'], ['🐥', 'küken'], ['🦄', 'einhorn'],
+      ['🐝', 'biene'], ['🦋', 'schmetterling'], ['🐢', 'schildkröte'],
+    ],
+  },
+  {
+    id: 'food', label: 'Essen', icon: '🍕', emojis: [
+      ['🍎', 'apfel'], ['🍓', 'erdbeere'], ['🍒', 'kirsche'], ['🍉', 'wassermelone'],
+      ['🍇', 'trauben'], ['🍕', 'pizza'], ['🍔', 'burger hamburger'], ['🍟', 'pommes'],
+      ['🌭', 'hotdog'], ['🍿', 'popcorn'], ['🍩', 'donut'], ['🍰', 'kuchen'],
+      ['🎂', 'geburtstag kuchen'], ['☕', 'kaffee'], ['🍺', 'bier'], ['🍷', 'wein'],
+    ],
+  },
+  {
+    id: 'travel', label: 'Reisen & Wetter', icon: '🚀', emojis: [
+      ['🚗', 'auto fahren'], ['🚌', 'bus'], ['🚲', 'fahrrad'], ['✈️', 'flugzeug reisen'],
+      ['🚀', 'rakete weltraum'], ['🏠', 'haus zuhause'], ['🏖️', 'strand urlaub'],
+      ['🌈', 'regenbogen'], ['☀️', 'sonne sonnig'], ['🌙', 'mond nacht'], ['⭐', 'stern'],
+      ['⚽', 'fußball sport'], ['🎾', 'tennis sport'],
+    ],
+  },
+  {
+    id: 'symbols', label: 'Symbole', icon: '✨', emojis: [
+      ['✅', 'haken richtig ja'], ['❌', 'kreuz falsch nein'], ['❗', 'ausrufezeichen wichtig'],
+      ['❓', 'fragezeichen'], ['💯', 'hundert perfekt'], ['🔥', 'feuer heiß'], ['🎉', 'party feiern'],
+      ['🎁', 'geschenk'], ['💡', 'idee lampe'], ['📌', 'nadel wichtig'], ['✨', 'glitzer magie'],
+      ['💤', 'schlafen müde'], ['💬', 'nachricht chat'],
+    ],
+  },
+];
+
 const props = defineProps({
   format: { type: Object, default: () => ({ mixed: {} }) },
   lineHeight: { type: Number, default: 1.25 },
@@ -22,10 +83,11 @@ const props = defineProps({
     type: Array,
     default: () => [8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 64, 72],
   },
+  emojiFontFamily: { type: String, default: '' },
 });
 
 const emit = defineEmits([
-  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'line-height', 'font', 'size', 'align', 'effect', 'curve',
+  'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'line-height', 'font', 'size', 'align', 'effect', 'curve', 'insert-text',
 ]);
 
 const root = ref(null);
@@ -34,6 +96,9 @@ const openMenu = ref(null);
 const panelStyle = ref({});
 const fontSearch = ref('');
 const fontSearchInput = ref(null);
+const emojiSearch = ref('');
+const emojiSearchInput = ref(null);
+const activeEmojiCategory = ref(emojiCategories[0].id);
 const failedPreviews = ref(new Set());
 let menuTrigger = null;
 const effects = [
@@ -77,7 +142,7 @@ function toggleMenu(name, event) {
   }
   menuTrigger = event.currentTarget;
   const rect = menuTrigger.getBoundingClientRect();
-  const width = Math.min(288, window.innerWidth - 24);
+  const width = Math.min(name === 'emoji' ? 336 : 288, window.innerWidth - 24);
   const availableBelow = window.innerHeight - rect.bottom - 16;
   const above = availableBelow < 320 && rect.top > availableBelow;
   panelStyle.value = {
@@ -90,6 +155,9 @@ function toggleMenu(name, event) {
   if (name === 'fonts') {
     fontSearch.value = '';
     nextTick(() => fontSearchInput.value?.focus());
+  } else if (name === 'emoji') {
+    emojiSearch.value = '';
+    nextTick(() => emojiSearchInput.value?.focus());
   }
 }
 
@@ -177,6 +245,19 @@ const displayedFontSizeOptions = computed(() => {
   }
   return [...new Set(sizes)].sort((a, b) => a - b);
 });
+const displayedEmojis = computed(() => {
+  const search = emojiSearch.value.trim().toLocaleLowerCase();
+  const categories = search
+    ? emojiCategories
+    : emojiCategories.filter((category) => category.id === activeEmojiCategory.value);
+  return categories.flatMap((category) => category.emojis
+    .filter(([, label]) => !search || label.toLocaleLowerCase().includes(search))
+    .map(([emoji, label]) => ({ emoji, label })));
+});
+function selectEmoji(emoji) {
+  openMenu.value = null;
+  emit('insert-text', emoji, props.emojiFontFamily || undefined);
+}
 
 function setSize(event) {
   if (event.target.value) emit('size', Number(event.target.value));
@@ -311,6 +392,16 @@ function setCurveDirection(event) {
       @mousedown.prevent
       @click="toggleMenu('fonts', $event)"
     >{{ currentFontLabel }} <span aria-hidden="true">▾</span></button>
+    <button
+      type="button"
+      title="Emoji einfügen"
+      aria-label="Emoji einfügen"
+      aria-haspopup="dialog"
+      :aria-expanded="openMenu === 'emoji'"
+      :class="{ active: openMenu === 'emoji' }"
+      @mousedown.prevent
+      @click="toggleMenu('emoji', $event)"
+    >😀</button>
     <label v-if="fontSizeOptions.length" :class="{ mixed: isMixed('size') }">
       <span class="sr-only">Schriftgröße</span>
       <select
@@ -369,13 +460,48 @@ function setCurveDirection(event) {
       class="svg-rte-popover"
       :style="panelStyle"
       role="dialog"
-      :aria-label="{ spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart' }[openMenu]"
+      :aria-label="{ spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart', emoji: 'Emoji auswählen' }[openMenu]"
     >
       <header>
-        <strong>{{ { spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart' }[openMenu] }}</strong>
+        <strong>{{ { spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart', emoji: 'Emoji auswählen' }[openMenu] }}</strong>
         <button type="button" aria-label="Menü schließen" @click="openMenu = null">×</button>
       </header>
-      <template v-if="openMenu === 'fonts'">
+      <template v-if="openMenu === 'emoji'">
+        <input
+          ref="emojiSearchInput"
+          v-model="emojiSearch"
+          type="search"
+          class="svg-rte-font-search"
+          aria-label="Emojis suchen"
+          placeholder="Emoji suchen"
+        >
+        <nav class="svg-rte-emoji-categories" aria-label="Emoji-Kategorien">
+          <button
+            v-for="category in emojiCategories"
+            :key="category.id"
+            type="button"
+            :aria-label="category.label"
+            :title="category.label"
+            :aria-pressed="activeEmojiCategory === category.id"
+            :class="{ selected: activeEmojiCategory === category.id }"
+            @mousedown.prevent
+            @click="activeEmojiCategory = category.id; emojiSearch = ''"
+          >{{ category.icon }}</button>
+        </nav>
+        <div class="svg-rte-emoji-grid" role="group" aria-label="Emoji-Ergebnisse">
+          <button
+            v-for="item in displayedEmojis"
+            :key="item.emoji"
+            type="button"
+            :title="item.label"
+            :aria-label="`${item.emoji} ${item.label}`"
+            @mousedown.prevent
+            @click="selectEmoji(item.emoji)"
+          >{{ item.emoji }}</button>
+          <p v-if="!displayedEmojis.length">Keine passenden Emojis gefunden.</p>
+        </div>
+      </template>
+      <template v-else-if="openMenu === 'fonts'">
         <input ref="fontSearchInput" v-model="fontSearch" type="search" class="svg-rte-font-search" aria-label="Schriftarten suchen">
         <div class="svg-rte-font-list" @keydown="navigateFonts">
           <button
@@ -711,6 +837,54 @@ button.has-effect {
   border-radius: 5px;
   color: inherit;
   font: inherit;
+}
+
+.svg-rte-emoji-categories {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.svg-rte-emoji-categories button {
+  min-width: 34px;
+  padding: 3px;
+  border-color: transparent;
+  font-size: 19px;
+}
+
+.svg-rte-emoji-categories button.selected {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.svg-rte-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  max-height: 240px;
+  margin-top: 4px;
+  overflow: auto;
+}
+
+.svg-rte-emoji-grid button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 2px;
+  border-color: transparent;
+  font-size: 22px;
+}
+
+.svg-rte-emoji-grid button:hover,
+.svg-rte-emoji-grid button:focus-visible {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.svg-rte-emoji-grid p {
+  grid-column: 1 / -1;
+  margin: 8px 0;
+  color: #64748b;
 }
 
 .svg-rte-font-list {

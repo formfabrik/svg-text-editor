@@ -59,7 +59,12 @@ The main palette contains bold, italic, underline, strikethrough, alignment, fon
 compact popover for letter spacing and line height. **Effekte** opens preview
 tiles for **Ohne**, **Outline**, **Schatten**, **Glow** and **Echo**, with controls
 for the selected effect. Selecting a tile replaces the previous effect;
-**Ohne** removes it. Popovers close on an outside click or Escape.
+**Ohne** removes it. **Emoji einfügen** opens a searchable picker of common
+emojis grouped by category; selecting one inserts it at the caret or replaces
+the current selection. Emojis stay as Unicode text and use the same font
+fallback as other text. Make the needed emoji font available to both the
+browser and the PDF conversion server. Popovers close on an outside click or
+Escape.
 
 `v-model:align` controls the alignment of the complete text box and accepts
 `left`, `center` or `right`.
@@ -191,6 +196,29 @@ the previews and provides their URLs (for example from Strapi); the editor does
 not generate them. Preview images are fetched by the browser and should come
 from a trusted source.
 
+Set `emojiFontFamily` to apply a specific font family to emojis inserted from
+the picker. Add that family to `fontOptions` with the corresponding font file,
+and install the same font on the SVG/PDF conversion server:
+
+```vue
+<SvgRichTextEditor
+  v-model="runs"
+  emoji-font-family="Noto Emoji"
+  :font-options="[
+    { label: 'Sans Serif', value: 'sans-serif' },
+    {
+      label: 'Noto Emoji',
+      value: 'Noto Emoji',
+      faces: [{ url: '/fonts/NotoEmoji-Regular.ttf', weight: '400' }],
+    },
+  ]"
+/>
+```
+
+Only the inserted emoji receives this family; subsequent typed text keeps its
+previous style. The SVG references the family name and does not embed the font
+file.
+
 For options with `faces`, the editor loads the supplied files only when the font
 is used, including fonts already present in `modelValue`. All faces for that
 family are loaded together, registered with `document.fonts`, and reused. Use
@@ -265,7 +293,12 @@ const editor = new SvgTextEditor(svgElement, {
 ```
 
 Both Vue editor components expose `focus`, `toggle`, `format`, `undo`, `redo`,
-`refresh`, `getFormat`, `getLayoutSnapshot` and the underlying editor instance.
+`insertText`, `refresh`, `getFormat`, `getLayoutSnapshot` and the underlying editor instance.
+`insertText(text, format?)` inserts at the caret or replaces the selection;
+`format` can override run styles such as `family`. When using
+`SvgTextToolbar` separately, handle its `insert-text` event; it emits the text
+and optionally the configured emoji family as a second argument. Pass the
+family as `editor.insertText(text, { family })` when it is present.
 
 For curved text, `getLayoutSnapshot()` returns version 2:
 `{ version: 2, layout: { x, y, width, height, align, curve }, path, overflow, runs }`.

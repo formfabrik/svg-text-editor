@@ -83,6 +83,18 @@ describe('SvgTextEditor', () => {
     ]);
   });
 
+  it('inserts a combined emoji as one editable grapheme', () => {
+    const editor = createEditor({ text: 'AB' });
+    editor.anchor = editor.head = 1;
+
+    editor.insertText('👨‍👩‍👧‍👦');
+
+    expect(editor.getText()).toBe('A👨‍👩‍👧‍👦B');
+    expect(editor.chars).toEqual(['A', '👨‍👩‍👧‍👦', 'B']);
+    editor._del(-1, false);
+    expect(editor.getText()).toBe('AB');
+  });
+
   it('wraps words within the configured width', () => {
     const editor = createEditor({
       text: 'aaaa aaaa aaaa',
