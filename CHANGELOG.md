@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-04
+
+### Added
+
+- Searchable, categorized emoji picker for the inline and floating toolbars.
+- Configurable emoji font family via `emojiFontFamily`, with font loading support.
+- `insertText(text, format)` API for inserting text at the cursor or replacing a selection.
+- English and German localization for the editor, toolbar, errors and playground, selectable through `locale`.
+
+### Changed
+
+- English (`en-us`) is now the default interface language; use `locale="de-de"` for German.
+- Character and selection indices use grapheme clusters when `Intl.Segmenter` is available; otherwise they use Unicode code points.
+- Code comments and playground example text are now in English.
+
+### Fixed
+
+- Combined emojis can be navigated and deleted as a unit when grapheme segmentation is available.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added
