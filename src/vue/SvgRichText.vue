@@ -1,14 +1,14 @@
 <!--
-  Verwendung (innerhalb eines <svg>):
+  Usage (inside an <svg>):
   <svg viewBox="0 0 800 600">
     <SvgRichText ref="rt" v-model="runs" :x="40" :y="40" :width="360" :font-size="20"
                  :editing="editing" @blur="editing = false" />
   </svg>
-  Toolbar: rt.value.toggle('bold'), rt.value.format({ fill: '#f00' }) – Toolbar-Buttons mit @mousedown.prevent,
-  damit der Fokus im Editor bleibt.
+  Toolbar: rt.value.toggle('bold'), rt.value.format({ fill: '#f00' }).
+  Use @mousedown.prevent on toolbar buttons to keep focus in the editor.
 -->
 <template>
-  <g ref="root" />
+  <g ref="root" :lang="locale" />
 </template>
 
 <script setup>
@@ -17,9 +17,10 @@ import { SvgTextEditor } from '../core/SvgTextEditor.js';
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [{ text: '' }] }, // Runs: [{ text, bold?, italic?, underline?, strike?, outline?, fill?, outlineColor?, outlineWidth?, letterSpacing?, size?, family? }]
+  locale: { type: String, default: 'en-us' },
   x: { type: Number, default: 0 },
   y: { type: Number, default: 0 },
-  width: { type: Number, default: null }, // null = kein automatischer Umbruch
+  width: { type: Number, default: null }, // null = no automatic wrapping
   fontFamily: { type: String, default: 'sans-serif' },
   fontSize: { type: Number, default: 16 },
   fill: { type: String, default: '#000' },
@@ -40,6 +41,7 @@ let ed = null;
 let lastEmitted = null;
 
 const options = () => ({
+  locale: props.locale,
   x: props.x, y: props.y, width: props.width, fontFamily: props.fontFamily, fontSize: props.fontSize,
   fill: props.fill, outlineColor: props.outlineColor, outlineWidth: props.outlineWidth,
   letterSpacing: props.letterSpacing, lineHeight: props.lineHeight, align: props.align,
@@ -76,6 +78,6 @@ defineExpose({
   insertText: (text, format) => ed && ed.insertText(text, format),
   focus: () => ed && ed.focus(),
   refresh: () => ed && ed.refresh(),
-  editor: () => ed, // Zugriff auf die Instanz, z. B. ed.textGroup für den Export
+  editor: () => ed, // Access the instance, e.g. ed.textGroup for export.
 });
 </script>

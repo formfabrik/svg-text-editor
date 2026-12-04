@@ -1,4 +1,5 @@
 <!doctype html>
+<html lang="en-us">
 <meta charset="utf-8">
 <title>SvgTextEditor Demo</title>
 <style>
@@ -9,24 +10,26 @@
   pre { font-size: 12px; max-height: 200px; overflow: auto; }
 </style>
 <div id="bar">
-  <button data-p="bold"><b>B</b></button>
-  <button data-p="italic"><i>I</i></button>
-  <button data-p="underline"><u>U</u></button>
-  <input type="color" id="col" value="#d93025">
-  <select id="al"><option>left</option><option>center</option><option>right</option></select>
-  <button id="done">Fertig (commit)</button>
+  <label><span id="language-label">Language</span> <select id="language"><option value="en-us">English</option><option value="de-de">Deutsch</option></select></label>
+  <button data-p="bold" title="Bold"><b>B</b></button>
+  <button data-p="italic" title="Italic"><i>I</i></button>
+  <button data-p="underline" title="Underline"><u>U</u></button>
+  <input type="color" id="col" value="#d93025" aria-label="Text color">
+  <select id="al"><option value="left">Align left</option><option value="center">Align center</option><option value="right">Align right</option></select>
+  <button id="done">Done (commit)</button>
 </div>
 <svg id="s" width="640" height="320" viewBox="0 0 640 320"></svg>
 <pre id="out"></pre>
 
 <script type="module">
   import { SvgTextEditor } from './src/index.js';
+  import { getMessages } from './src/locales/index.js';
   const $ = (id) => document.getElementById(id);
   const ed = new SvgTextEditor($('s'), {
     x: 40, y: 40, width: 360, fontSize: 20, fontFamily: 'Georgia, serif', editing: true,
     runs: [
-      { text: 'Hallo ' }, { text: 'SVG', bold: true, fill: '#1a73e8' },
-      { text: '-Editor! Dieser Fließtext bricht automatisch um. Markieren, formatieren und mit Strg+Z zurücknehmen funktioniert.' },
+      { text: 'Hello ' }, { text: 'SVG', bold: true, fill: '#1a73e8' },
+      { text: ' Editor! This text wraps automatically. Select and format text, and undo changes with Ctrl+Z.' },
     ],
     onChange: (r) => { $('out').textContent = JSON.stringify(r, null, 1); },
   });
@@ -35,4 +38,18 @@
   $('col').oninput = (e) => { ed.format({ fill: e.target.value }); ed.focus(); };
   $('al').onchange = (e) => { ed.setOptions({ align: e.target.value }); ed.focus(); };
   $('done').onclick = () => { const r = ed.commit(); $('out').textContent = JSON.stringify(r.runs, null, 1); };
+  $('language').onchange = (event) => {
+    const locale = event.target.value;
+    const messages = getMessages(locale);
+    ed.setOptions({ locale });
+    document.documentElement.lang = locale;
+    $('language-label').textContent = messages.playground.language;
+    for (const button of document.querySelectorAll('[data-p]')) {
+      button.title = messages.toolbar[button.dataset.p];
+    }
+    $('col').setAttribute('aria-label', messages.toolbar.color);
+    for (const option of $('al').options) option.textContent = messages.toolbar[option.value];
+    $('done').textContent = messages.playground.done;
+  };
 </script>
+</html>

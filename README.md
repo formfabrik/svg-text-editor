@@ -15,6 +15,23 @@ Import the component styles once in the application entry:
 import 'svg-text-editor/style.css';
 ```
 
+## Language
+
+The editor, low-level `SvgRichText`, and standalone toolbar accept a reactive `locale` prop: `en-us`
+(default) or `de-de`. For example:
+
+```vue
+<SvgRichTextEditor v-model="runs" :locale="locale" />
+<SvgTextToolbar :locale="locale" />
+```
+
+Changing the prop updates interface labels, accessibility text, and emoji
+search terms without changing document content. Unsupported locales throw an
+error. The Playground has a language selector. Translation catalogs are
+maintained as JSON5 in `src/locales/de-de.json5` and `src/locales/en-us.json5`.
+The framework-independent core accepts the same `locale` option and supports
+changing it via `setOptions({ locale })`.
+
 ## Editor with toolbar
 
 ```vue
@@ -55,11 +72,11 @@ one line. Its maximum width follows the editor width. `toolbarMinWidth`
 configures the minimum width retained when the editor becomes narrower.
 
 The main palette contains bold, italic, underline, strikethrough, alignment, font choices and an
-**A with a color bar** for text color. **Erweiterte Texteinstellungen** opens a
-compact popover for letter spacing and line height. **Effekte** opens preview
-tiles for **Ohne**, **Outline**, **Schatten**, **Glow** and **Echo**, with controls
+**A with a color bar** for text color. **Advanced text settings** opens a
+compact popover for letter spacing and line height. **Effects** opens preview
+tiles for **None**, **Outline**, **Shadow**, **Glow** and **Echo**, with controls
 for the selected effect. Selecting a tile replaces the previous effect;
-**Ohne** removes it. **Emoji einfügen** opens a searchable picker of common
+**None** removes it. **Insert emoji** opens a searchable picker of common
 emojis grouped by category; selecting one inserts it at the caret or replaces
 the current selection. Emojis stay as Unicode text and use the same font
 fallback as other text. Make the needed emoji font available to both the
@@ -71,7 +88,7 @@ Escape.
 
 `v-model:curve` configures the whole text box, independently of the selected
 text. Its default is `{ mode: 'none', angle: 90, startAngle: 0 }`.
-**Krümmung** offers **Gerade**, **Bogen** and **Kreis**. For an arc, `angle`
+**Curve** offers **Straight**, **Arc** and **Circle**. For an arc, `angle`
 is a signed angle in degrees from -359 to 359; zero means straight text. For a
 circle, its sign determines the direction and `startAngle` is the starting
 angle in degrees (zero is at the top). Switching to a circle with angle zero
@@ -80,7 +97,7 @@ stored text. Wrapping and line height do not apply in curved mode.
 The editor displays a status message when the core reports text overflow and
 also emits `overflow` with the reported boolean whenever it changes. Returning
 to straight text clears the status. Text beyond the path or fixed box remains
-in the model; switch to **Gerade** to inspect and edit any hidden text.
+in the model; switch to **Straight** to inspect and edit any hidden text.
 
 The text `v-model` contains runs only; save the box-level settings separately.
 For example, store and restore them together in the host application:
@@ -110,7 +127,7 @@ const content = ref({
 
 `v-model:line-height` controls line spacing for the complete text box as a
 font-size multiplier (default `1.25`). It can also be adjusted using the slider
-or numeric field in **Erweiterte Texteinstellungen**.
+or numeric field in **Advanced text settings**.
 
 `fontSizeOptions` configures the sizes shown in the toolbar. The default is
 `[8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 64, 72]`.

@@ -1,63 +1,64 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { getMessages, interpolate } from '../locales/index.js';
 
 const emojiCategories = [
   {
-    id: 'faces', label: 'Gesichter', icon: '😀', emojis: [
-      ['😀', 'grinsen lachen'], ['😃', 'lachen'], ['😄', 'lachen'], ['😁', 'grinsen'], ['😆', 'lachen'],
-      ['😅', 'lachen schweiß'], ['😂', 'tränen lachen'], ['🙂', 'lächeln'], ['🙃', 'umgedreht'],
-      ['😉', 'zwinkern'], ['😊', 'lächeln'], ['😍', 'herz augen liebe'], ['🥰', 'liebe herz'],
-      ['😘', 'kuss'], ['😎', 'sonnenbrille cool'], ['🤔', 'denken'], ['🤗', 'umarmung'],
-      ['😭', 'weinen traurig'], ['😡', 'wütend ärger'], ['🥳', 'feiern party'], ['😴', 'schlafen'],
-      ['🤩', 'stern begeistert'], ['😇', 'engel'], ['🙄', 'augenrollen'], ['🤯', 'überrascht kopf'],
+    id: 'faces', icon: '😀', emojis: [
+      '😀', '😃', '😄', '😁', '😆',
+      '😅', '😂', '🙂', '🙃',
+      '😉', '😊', '😍', '🥰',
+      '😘', '😎', '🤔', '🤗',
+      '😭', '😡', '🥳', '😴',
+      '🤩', '😇', '🙄', '🤯',
     ],
   },
   {
-    id: 'hands', label: 'Gesten', icon: '👋', emojis: [
-      ['👋', 'winken hallo'], ['👍', 'daumen hoch gut'], ['👎', 'daumen runter schlecht'], ['👏', 'klatschen'],
-      ['🙌', 'hände hoch jubeln'], ['🙏', 'danke bitte beten'], ['💪', 'kraft stark'], ['🤝', 'händedruck'],
-      ['🫶', 'herz hände'], ['👌', 'okay'], ['✌️', 'frieden sieg'], ['🤞', 'glück'],
-      ['👆', 'finger oben'], ['👇', 'finger unten'], ['👉', 'finger rechts'], ['👈', 'finger links'],
+    id: 'hands', icon: '👋', emojis: [
+      '👋', '👍', '👎', '👏',
+      '🙌', '🙏', '💪', '🤝',
+      '🫶', '👌', '✌️', '🤞',
+      '👆', '👇', '👉', '👈',
     ],
   },
   {
-    id: 'hearts', label: 'Herzen', icon: '❤️', emojis: [
-      ['❤️', 'rotes herz liebe'], ['🧡', 'oranges herz'], ['💛', 'gelbes herz'], ['💚', 'grünes herz'],
-      ['💙', 'blaues herz'], ['💜', 'lila herz'], ['🖤', 'schwarzes herz'], ['🤍', 'weißes herz'],
-      ['💔', 'gebrochenes herz liebeskummer'], ['💕', 'zwei herzen'], ['💖', 'glitzer herz'],
-      ['💘', 'herz pfeil liebe'], ['💝', 'geschenk herz'],
+    id: 'hearts', icon: '❤️', emojis: [
+      '❤️', '🧡', '💛', '💚',
+      '💙', '💜', '🖤', '🤍',
+      '💔', '💕', '💖',
+      '💘', '💝',
     ],
   },
   {
-    id: 'animals', label: 'Tiere', icon: '🐻', emojis: [
-      ['🐶', 'hund'], ['🐱', 'katze'], ['🐭', 'maus'], ['🐹', 'hamster'], ['🐰', 'hase'],
-      ['🦊', 'fuchs'], ['🐻', 'bär'], ['🐼', 'panda'], ['🐨', 'koala'], ['🦁', 'löwe'],
-      ['🐸', 'frosch'], ['🐵', 'affe'], ['🐧', 'pinguin'], ['🐥', 'küken'], ['🦄', 'einhorn'],
-      ['🐝', 'biene'], ['🦋', 'schmetterling'], ['🐢', 'schildkröte'],
+    id: 'animals', icon: '🐻', emojis: [
+      '🐶', '🐱', '🐭', '🐹', '🐰',
+      '🦊', '🐻', '🐼', '🐨', '🦁',
+      '🐸', '🐵', '🐧', '🐥', '🦄',
+      '🐝', '🦋', '🐢',
     ],
   },
   {
-    id: 'food', label: 'Essen', icon: '🍕', emojis: [
-      ['🍎', 'apfel'], ['🍓', 'erdbeere'], ['🍒', 'kirsche'], ['🍉', 'wassermelone'],
-      ['🍇', 'trauben'], ['🍕', 'pizza'], ['🍔', 'burger hamburger'], ['🍟', 'pommes'],
-      ['🌭', 'hotdog'], ['🍿', 'popcorn'], ['🍩', 'donut'], ['🍰', 'kuchen'],
-      ['🎂', 'geburtstag kuchen'], ['☕', 'kaffee'], ['🍺', 'bier'], ['🍷', 'wein'],
+    id: 'food', icon: '🍕', emojis: [
+      '🍎', '🍓', '🍒', '🍉',
+      '🍇', '🍕', '🍔', '🍟',
+      '🌭', '🍿', '🍩', '🍰',
+      '🎂', '☕', '🍺', '🍷',
     ],
   },
   {
-    id: 'travel', label: 'Reisen & Wetter', icon: '🚀', emojis: [
-      ['🚗', 'auto fahren'], ['🚌', 'bus'], ['🚲', 'fahrrad'], ['✈️', 'flugzeug reisen'],
-      ['🚀', 'rakete weltraum'], ['🏠', 'haus zuhause'], ['🏖️', 'strand urlaub'],
-      ['🌈', 'regenbogen'], ['☀️', 'sonne sonnig'], ['🌙', 'mond nacht'], ['⭐', 'stern'],
-      ['⚽', 'fußball sport'], ['🎾', 'tennis sport'],
+    id: 'travel', icon: '🚀', emojis: [
+      '🚗', '🚌', '🚲', '✈️',
+      '🚀', '🏠', '🏖️',
+      '🌈', '☀️', '🌙', '⭐',
+      '⚽', '🎾',
     ],
   },
   {
-    id: 'symbols', label: 'Symbole', icon: '✨', emojis: [
-      ['✅', 'haken richtig ja'], ['❌', 'kreuz falsch nein'], ['❗', 'ausrufezeichen wichtig'],
-      ['❓', 'fragezeichen'], ['💯', 'hundert perfekt'], ['🔥', 'feuer heiß'], ['🎉', 'party feiern'],
-      ['🎁', 'geschenk'], ['💡', 'idee lampe'], ['📌', 'nadel wichtig'], ['✨', 'glitzer magie'],
-      ['💤', 'schlafen müde'], ['💬', 'nachricht chat'],
+    id: 'symbols', icon: '✨', emojis: [
+      '✅', '❌', '❗',
+      '❓', '💯', '🔥', '🎉',
+      '🎁', '💡', '📌', '✨',
+      '💤', '💬',
     ],
   },
 ];
@@ -84,12 +85,15 @@ const props = defineProps({
     default: () => [8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 64, 72],
   },
   emojiFontFamily: { type: String, default: '' },
+  locale: { type: String, default: 'en-us' },
 });
 
 const emit = defineEmits([
   'toggle', 'color', 'outline-color', 'outline-width', 'letter-spacing', 'line-height', 'font', 'size', 'align', 'effect', 'curve', 'insert-text',
 ]);
 
+const messages = computed(() => getMessages(props.locale));
+const t = computed(() => messages.value.toolbar);
 const root = ref(null);
 const panel = ref(null);
 const openMenu = ref(null);
@@ -101,26 +105,26 @@ const emojiSearchInput = ref(null);
 const activeEmojiCategory = ref(emojiCategories[0].id);
 const failedPreviews = ref(new Set());
 let menuTrigger = null;
-const effects = [
-  { value: 'none', label: 'Ohne' },
-  { value: 'outline', label: 'Outline' },
-  { value: 'shadow', label: 'Schatten' },
-  { value: 'glow', label: 'Glow' },
-  { value: 'echo', label: 'Echo' },
-];
+const effects = computed(() => [
+  { value: 'none', label: t.value.none },
+  { value: 'outline', label: t.value.outline },
+  { value: 'shadow', label: t.value.shadow },
+  { value: 'glow', label: t.value.glow },
+  { value: 'echo', label: t.value.echo },
+]);
 const selectedEffect = computed(() => {
   if (isMixed('effect') || isMixed('outline')) return null;
   return props.format.outline ? 'outline' : props.format.effect || 'none';
 });
 const effectControls = computed(() => [
   ...(selectedEffect.value !== 'glow' ? [
-    { key: 'effectOffset', label: 'Abstand', min: 0, max: 100, step: 0.5, unit: 'px' },
-    { key: 'effectAngle', label: 'Richtung', min: -180, max: 180, step: 1, unit: '°' },
+    { key: 'effectOffset', label: t.value.offset, min: 0, max: 100, step: 0.5, unit: 'px' },
+    { key: 'effectAngle', label: t.value.angle, min: -180, max: 180, step: 1, unit: '°' },
   ] : []),
   ...(selectedEffect.value !== 'echo' ? [
-    { key: 'effectBlur', label: 'Unschärfe', min: 0, max: 50, step: 0.5, unit: 'px' },
+    { key: 'effectBlur', label: t.value.blur, min: 0, max: 50, step: 0.5, unit: 'px' },
   ] : []),
-  { key: 'effectOpacity', label: 'Deckkraft', min: 0, max: 100, step: 1, unit: '%' },
+  { key: 'effectOpacity', label: t.value.opacity, min: 0, max: 100, step: 1, unit: '%' },
 ]);
 
 function closeMenu(event) {
@@ -210,13 +214,13 @@ const displayedFontOptions = computed(() => {
   return options;
 });
 const filteredFontOptions = computed(() => {
-  const search = fontSearch.value.trim().toLocaleLowerCase();
-  return displayedFontOptions.value.filter((option) => optionLabel(option).toLocaleLowerCase().includes(search));
+  const search = fontSearch.value.trim().toLocaleLowerCase(props.locale);
+  return displayedFontOptions.value.filter((option) => optionLabel(option).toLocaleLowerCase(props.locale).includes(search));
 });
 const currentFontLabel = computed(() => {
   if (isMixed('family')) return '–';
   const option = displayedFontOptions.value.find((item) => optionValue(item) === props.format.family);
-  return option ? optionLabel(option) : 'Schriftart';
+  return option ? optionLabel(option) : t.value.font;
 });
 function selectFont(option) {
   openMenu.value = null;
@@ -246,13 +250,13 @@ const displayedFontSizeOptions = computed(() => {
   return [...new Set(sizes)].sort((a, b) => a - b);
 });
 const displayedEmojis = computed(() => {
-  const search = emojiSearch.value.trim().toLocaleLowerCase();
+  const search = emojiSearch.value.trim().toLocaleLowerCase(props.locale);
   const categories = search
     ? emojiCategories
     : emojiCategories.filter((category) => category.id === activeEmojiCategory.value);
   return categories.flatMap((category) => category.emojis
-    .filter(([, label]) => !search || label.toLocaleLowerCase().includes(search))
-    .map(([emoji, label]) => ({ emoji, label })));
+    .map((emoji) => ({ emoji, label: messages.value.emoji.labels[emoji] }))
+    .filter(({ label }) => !search || label.toLocaleLowerCase(props.locale).includes(search)));
 });
 function selectEmoji(emoji) {
   openMenu.value = null;
@@ -307,11 +311,11 @@ function setCurveDirection(event) {
 </script>
 
 <template>
-  <div ref="root" class="svg-rte-toolbar">
-    <div class="svg-rte-toolbar-row" role="toolbar" aria-label="Textformatierung">
+  <div ref="root" class="svg-rte-toolbar" :lang="locale">
+    <div class="svg-rte-toolbar-row" role="toolbar" :aria-label="t.formatting">
     <button
       type="button"
-      title="Fett"
+      :title="t.bold"
       :class="{ active: isActive('bold'), mixed: isMixed('bold') }"
       :aria-pressed="isMixed('bold') ? 'mixed' : isActive('bold')"
       @mousedown.prevent
@@ -321,7 +325,7 @@ function setCurveDirection(event) {
     </button>
     <button
       type="button"
-      title="Kursiv"
+      :title="t.italic"
       :class="{ active: isActive('italic'), mixed: isMixed('italic') }"
       :aria-pressed="isMixed('italic') ? 'mixed' : isActive('italic')"
       @mousedown.prevent
@@ -331,7 +335,7 @@ function setCurveDirection(event) {
     </button>
     <button
       type="button"
-      title="Unterstrichen"
+      :title="t.underline"
       :class="{ active: isActive('underline'), mixed: isMixed('underline') }"
       :aria-pressed="isMixed('underline') ? 'mixed' : isActive('underline')"
       @mousedown.prevent
@@ -341,8 +345,8 @@ function setCurveDirection(event) {
     </button>
     <button
       type="button"
-      title="Durchgestrichen"
-      aria-label="Durchgestrichen"
+      :title="t.strike"
+      :aria-label="t.strike"
       :class="{ active: isActive('strike'), mixed: isMixed('strike') }"
       :aria-pressed="isMixed('strike') ? 'mixed' : isActive('strike')"
       @mousedown.prevent
@@ -355,9 +359,9 @@ function setCurveDirection(event) {
         v-for="value in ['left', 'center', 'right']"
         :key="value"
         type="button"
-        :title="{ left: 'Linksbündig', center: 'Zentriert', right: 'Rechtsbündig' }[value]"
+        :title="t[value]"
         :class="{ active: align === value }"
-        :aria-label="{ left: 'Linksbündig', center: 'Zentriert', right: 'Rechtsbündig' }[value]"
+        :aria-label="t[value]"
         :aria-pressed="align === value"
         @mousedown.prevent
         @click="$emit('align', value)"
@@ -369,14 +373,14 @@ function setCurveDirection(event) {
         </span>
       </button>
     </span>
-    <label class="svg-rte-color-button" title="Textfarbe" :class="{ mixed: isMixed('fill') }">
-      <span class="sr-only">Textfarbe</span>
+    <label class="svg-rte-color-button" :title="t.color" :class="{ mixed: isMixed('fill') }">
+      <span class="sr-only">{{ t.color }}</span>
       <span class="svg-rte-color-letter" aria-hidden="true">A</span>
       <span class="svg-rte-color-bar" :style="{ background: color('fill') }" aria-hidden="true" />
       <input
         type="color"
         :value="color('fill')"
-        aria-label="Textfarbe"
+        :aria-label="t.color"
         @input="$emit('color', $event.target.value)"
       >
     </label>
@@ -384,7 +388,7 @@ function setCurveDirection(event) {
       v-if="fontOptions.length"
       type="button"
       class="svg-rte-font-trigger"
-      aria-label="Schriftart"
+      :aria-label="t.font"
       :aria-description="currentFontLabel"
       aria-haspopup="dialog"
       :aria-expanded="openMenu === 'fonts'"
@@ -394,8 +398,8 @@ function setCurveDirection(event) {
     >{{ currentFontLabel }} <span aria-hidden="true">▾</span></button>
     <button
       type="button"
-      title="Emoji einfügen"
-      aria-label="Emoji einfügen"
+      :title="t.emojiInsert"
+      :aria-label="t.emojiInsert"
       aria-haspopup="dialog"
       :aria-expanded="openMenu === 'emoji'"
       :class="{ active: openMenu === 'emoji' }"
@@ -403,10 +407,10 @@ function setCurveDirection(event) {
       @click="toggleMenu('emoji', $event)"
     >😀</button>
     <label v-if="fontSizeOptions.length" :class="{ mixed: isMixed('size') }">
-      <span class="sr-only">Schriftgröße</span>
+      <span class="sr-only">{{ t.size }}</span>
       <select
         :value="isMixed('size') ? '' : format.size"
-        aria-label="Schriftgröße"
+        :aria-label="t.size"
         @change="setSize"
       >
         <option v-if="isMixed('size')" value="">–</option>
@@ -417,8 +421,8 @@ function setCurveDirection(event) {
     </label>
     <button
       type="button"
-      title="Erweiterte Texteinstellungen"
-      aria-label="Erweiterte Texteinstellungen"
+      :title="t.spacing"
+      :aria-label="t.spacing"
       aria-haspopup="dialog"
       :aria-expanded="openMenu === 'spacing'"
       :class="{ active: openMenu === 'spacing' }"
@@ -429,8 +433,8 @@ function setCurveDirection(event) {
     </button>
     <button
       type="button"
-      aria-label="Krümmung"
-      title="Krümmung"
+      :aria-label="t.curve"
+      :title="t.curve"
       aria-haspopup="dialog"
       :aria-expanded="openMenu === 'curve'"
       :class="{ active: openMenu === 'curve' || curve.mode !== 'none' }"
@@ -450,7 +454,7 @@ function setCurveDirection(event) {
       :class="{ active: openMenu === 'effects', 'has-effect': selectedEffect && selectedEffect !== 'none' }"
       @mousedown.prevent
       @click="toggleMenu('effects', $event)"
-    >Effekte</button>
+    >{{ t.effects }}</button>
     <slot />
     </div>
 
@@ -460,11 +464,11 @@ function setCurveDirection(event) {
       class="svg-rte-popover"
       :style="panelStyle"
       role="dialog"
-      :aria-label="{ spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart', emoji: 'Emoji auswählen' }[openMenu]"
+      :aria-label="{ spacing: t.spacing, curve: t.curve, effects: t.effects, fonts: t.font, emoji: t.emojiSelect }[openMenu]"
     >
       <header>
-        <strong>{{ { spacing: 'Erweiterte Texteinstellungen', curve: 'Krümmung', effects: 'Effekte', fonts: 'Schriftart', emoji: 'Emoji auswählen' }[openMenu] }}</strong>
-        <button type="button" aria-label="Menü schließen" @click="openMenu = null">×</button>
+        <strong>{{ { spacing: t.spacing, curve: t.curve, effects: t.effects, fonts: t.font, emoji: t.emojiSelect }[openMenu] }}</strong>
+        <button type="button" :aria-label="t.close" @click="openMenu = null">×</button>
       </header>
       <template v-if="openMenu === 'emoji'">
         <input
@@ -472,23 +476,23 @@ function setCurveDirection(event) {
           v-model="emojiSearch"
           type="search"
           class="svg-rte-font-search"
-          aria-label="Emojis suchen"
-          placeholder="Emoji suchen"
+          :aria-label="t.emojiSearch"
+          :placeholder="t.emojiPlaceholder"
         >
-        <nav class="svg-rte-emoji-categories" aria-label="Emoji-Kategorien">
+        <nav class="svg-rte-emoji-categories" :aria-label="t.emojiCategories">
           <button
             v-for="category in emojiCategories"
             :key="category.id"
             type="button"
-            :aria-label="category.label"
-            :title="category.label"
+            :aria-label="messages.emoji.categories[category.id]"
+            :title="messages.emoji.categories[category.id]"
             :aria-pressed="activeEmojiCategory === category.id"
             :class="{ selected: activeEmojiCategory === category.id }"
             @mousedown.prevent
             @click="activeEmojiCategory = category.id; emojiSearch = ''"
           >{{ category.icon }}</button>
         </nav>
-        <div class="svg-rte-emoji-grid" role="group" aria-label="Emoji-Ergebnisse">
+        <div class="svg-rte-emoji-grid" role="group" :aria-label="t.emojiResults">
           <button
             v-for="item in displayedEmojis"
             :key="item.emoji"
@@ -498,11 +502,11 @@ function setCurveDirection(event) {
             @mousedown.prevent
             @click="selectEmoji(item.emoji)"
           >{{ item.emoji }}</button>
-          <p v-if="!displayedEmojis.length">Keine passenden Emojis gefunden.</p>
+          <p v-if="!displayedEmojis.length">{{ t.emojiEmpty }}</p>
         </div>
       </template>
       <template v-else-if="openMenu === 'fonts'">
-        <input ref="fontSearchInput" v-model="fontSearch" type="search" class="svg-rte-font-search" aria-label="Schriftarten suchen">
+        <input ref="fontSearchInput" v-model="fontSearch" type="search" class="svg-rte-font-search" :aria-label="t.fontSearch">
         <div class="svg-rte-font-list" @keydown="navigateFonts">
           <button
             v-for="option in filteredFontOptions"
@@ -522,50 +526,50 @@ function setCurveDirection(event) {
             >
             <span v-else :style="{ fontFamily: optionValue(option) }">{{ optionLabel(option) }}</span>
           </button>
-          <p v-if="!filteredFontOptions.length">Keine Schriftarten gefunden.</p>
+          <p v-if="!filteredFontOptions.length">{{ t.fontEmpty }}</p>
         </div>
       </template>
       <template v-else-if="openMenu === 'spacing'">
         <label class="svg-rte-control" :class="{ mixed: isMixed('letterSpacing') }">
-          <span>Buchstabenabstand</span>
+          <span>{{ t.letterSpacing }}</span>
           <span class="svg-rte-control-inputs">
             <input
               type="range" min="-5" max="30" step="0.25"
               :value="format.letterSpacing ?? 0"
-              aria-label="Buchstabenabstand"
+              :aria-label="t.letterSpacing"
               @input="setLetterSpacing"
             >
             <input
               type="number" step="0.25"
               :value="isMixed('letterSpacing') ? '' : format.letterSpacing"
-              aria-label="Buchstabenabstand in px"
+              :aria-label="t.letterSpacingPx"
               @change="setLetterSpacing"
             >
             <span>px</span>
           </span>
         </label>
         <label class="svg-rte-control">
-          <span>Zeilenabstand (Faktor)</span>
+          <span>{{ t.lineHeightFactor }}</span>
           <span class="svg-rte-control-inputs">
             <input
               type="range" min="0.5" max="3" step="0.05"
               :value="lineHeight"
-              aria-label="Zeilenabstand"
+              :aria-label="t.lineHeight"
               @input="setLineHeight"
             >
             <input
               type="number" min="0.1" step="0.05"
               :value="lineHeight"
-              aria-label="Zeilenabstand als Faktor"
+              :aria-label="t.lineHeightValue"
               @change="setLineHeight"
             >
           </span>
         </label>
       </template>
       <template v-else-if="openMenu === 'curve'">
-        <div class="svg-rte-curve-modes" role="group" aria-label="Krümmungsmodus">
+        <div class="svg-rte-curve-modes" role="group" :aria-label="t.curveMode">
           <button
-            v-for="mode in [{ value: 'none', label: 'Gerade' }, { value: 'arc', label: 'Bogen' }, { value: 'circle', label: 'Kreis' }]"
+            v-for="mode in [{ value: 'none', label: t.straight }, { value: 'arc', label: t.arc }, { value: 'circle', label: t.circle }]"
             :key="mode.value"
             type="button"
             :class="{ active: curve.mode === mode.value }"
@@ -575,29 +579,29 @@ function setCurveDirection(event) {
           >{{ mode.label }}</button>
         </div>
         <label v-if="curve.mode === 'arc'" class="svg-rte-control">
-          <span>Bogenwinkel</span>
+          <span>{{ t.arcAngle }}</span>
           <span class="svg-rte-control-inputs">
-            <input type="range" min="-359" max="359" step="1" :value="curve.angle" aria-label="Bogenwinkel" @input="setCurveAngle">
-            <input type="number" min="-359" max="359" step="1" :value="curve.angle" aria-label="Bogenwinkel in Grad" @change="setCurveAngle">
+            <input type="range" min="-359" max="359" step="1" :value="curve.angle" :aria-label="t.arcAngle" @input="setCurveAngle">
+            <input type="number" min="-359" max="359" step="1" :value="curve.angle" :aria-label="t.arcAngleDegrees" @change="setCurveAngle">
             <span>°</span>
           </span>
         </label>
         <template v-if="curve.mode === 'circle'">
           <label class="svg-rte-control">
-            <span>Startwinkel</span>
-            <input type="number" step="1" :value="curve.startAngle" aria-label="Startwinkel in Grad" @change="setStartAngle">
+            <span>{{ t.startAngle }}</span>
+            <input type="number" step="1" :value="curve.startAngle" :aria-label="t.startAngleDegrees" @change="setStartAngle">
           </label>
           <label class="svg-rte-control">
-            <span>Richtung</span>
-            <select :value="curve.angle < 0 ? 'negative' : 'positive'" aria-label="Kreisrichtung" @change="setCurveDirection">
-              <option value="positive">Positiv</option>
-              <option value="negative">Negativ</option>
+            <span>{{ t.direction }}</span>
+            <select :value="curve.angle < 0 ? 'negative' : 'positive'" :aria-label="t.circleDirection" @change="setCurveDirection">
+              <option value="positive">{{ t.positive }}</option>
+              <option value="negative">{{ t.negative }}</option>
             </select>
           </label>
         </template>
       </template>
       <template v-else>
-        <div class="svg-rte-effect-grid" role="group" aria-label="Texteffekt auswählen">
+        <div class="svg-rte-effect-grid" role="group" :aria-label="t.selectEffect">
           <button
             v-for="effect in effects"
             :key="effect.value"
@@ -614,22 +618,22 @@ function setCurveDirection(event) {
         </div>
         <template v-if="selectedEffect === 'outline'">
           <label class="svg-rte-control" :class="{ mixed: isMixed('outlineColor') }">
-            <span>Outline-Farbe</span>
-            <input type="color" :value="color('outlineColor')" aria-label="Outline-Farbe" @input="$emit('outline-color', $event.target.value)">
+            <span>{{ t.outlineColor }}</span>
+            <input type="color" :value="color('outlineColor')" :aria-label="t.outlineColor" @input="$emit('outline-color', $event.target.value)">
           </label>
           <label class="svg-rte-control" :class="{ mixed: isMixed('outlineWidth') }">
-            <span>Outline-Stärke</span>
+            <span>{{ t.outlineWidth }}</span>
             <span class="svg-rte-control-inputs">
-              <input type="range" min="0" max="20" step="0.25" :value="format.outlineWidth" aria-label="Outline-Stärke" @input="setOutlineWidth">
-              <input type="number" min="0" step="0.25" :value="isMixed('outlineWidth') ? '' : format.outlineWidth" aria-label="Outline-Stärke in px" @change="setOutlineWidth">
+              <input type="range" min="0" max="20" step="0.25" :value="format.outlineWidth" :aria-label="t.outlineWidth" @input="setOutlineWidth">
+              <input type="number" min="0" step="0.25" :value="isMixed('outlineWidth') ? '' : format.outlineWidth" :aria-label="t.outlineWidthPx" @change="setOutlineWidth">
               <span>px</span>
             </span>
           </label>
         </template>
         <template v-else-if="selectedEffect && selectedEffect !== 'none'">
           <label class="svg-rte-control" :class="{ mixed: isMixed('effectColor') }">
-            <span>Effektfarbe</span>
-            <input type="color" :value="color('effectColor')" aria-label="Effektfarbe" @input="$emit('effect', { effectColor: $event.target.value })">
+            <span>{{ t.effectColor }}</span>
+            <input type="color" :value="color('effectColor')" :aria-label="t.effectColor" @input="$emit('effect', { effectColor: $event.target.value })">
           </label>
           <label v-for="control in effectControls" :key="control.key" class="svg-rte-control" :class="{ mixed: isMixed(control.key) }">
             <span>{{ control.label }}</span>
@@ -641,7 +645,7 @@ function setCurveDirection(event) {
               >
               <input
                 type="number" :min="control.min" :max="control.max" :step="control.step"
-                :value="effectValue(control.key)" :aria-label="`${control.label} in ${control.unit}`"
+                :value="effectValue(control.key)" :aria-label="interpolate(t.valueIn, { label: control.label, unit: control.unit })"
                 @change="setEffectValue(control, $event)"
               >
               <span>{{ control.unit }}</span>

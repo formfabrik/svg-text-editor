@@ -1,7 +1,11 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { SvgRichText, SvgRichTextEditor } from '../src/vue/index.js';
+import { getMessages, interpolate } from '../src/locales/index.js';
 
+const locale = ref('en-us');
+const messages = computed(() => getMessages(locale.value));
+watch(locale, (value) => { document.documentElement.lang = value; }, { immediate: true });
 const editor = ref(null);
 const svg = ref(null);
 const editorX = 40;
@@ -13,18 +17,18 @@ const moduleEditor = ref(null);
 const moduleSnapshot = ref(null);
 const moduleContent = ref({
   runs: [
-    { text: 'Klicke in diesen Editor. ' },
-    { text: 'Die Palette erscheint automatisch.', bold: true },
+    { text: 'Click in this editor. ' },
+    { text: 'The toolbar appears automatically.', bold: true },
   ],
   align: 'left',
   lineHeight: 1.25,
   curve: { mode: 'none', angle: 90, startAngle: 0 },
 });
 const runs = ref([
-  { text: 'Hallo ' },
+  { text: 'Hello ' },
   { text: 'SVG', bold: true, fill: '#2563eb' },
   {
-    text: '-Editor! Dieser Fliesstext bricht automatisch um. Markiere Text und formatiere ihn mit der Werkzeugleiste.',
+    text: ' Editor! This text wraps automatically. Select text and format it with the toolbar.',
   },
 ]);
 
@@ -120,11 +124,18 @@ function resizeWithKeyboard(event) {
 <template>
   <main>
     <h1>SVG Text Editor</h1>
+    <label>
+      {{ messages.playground.language }}
+      <select v-model="locale" :aria-label="messages.playground.language">
+        <option value="de-de">Deutsch</option>
+        <option value="en-us">English</option>
+      </select>
+    </label>
 
     <div class="toolbar">
       <button
         type="button"
-        title="Fett"
+        :title="messages.toolbar.bold"
         :class="{ active: isActive('bold'), mixed: isMixed('bold') }"
         :aria-pressed="isMixed('bold') ? 'mixed' : isActive('bold')"
         @mousedown.prevent="toggle('bold')"
@@ -133,7 +144,7 @@ function resizeWithKeyboard(event) {
       </button>
       <button
         type="button"
-        title="Kursiv"
+        :title="messages.toolbar.italic"
         :class="{ active: isActive('italic'), mixed: isMixed('italic') }"
         :aria-pressed="isMixed('italic') ? 'mixed' : isActive('italic')"
         @mousedown.prevent="toggle('italic')"
@@ -142,7 +153,7 @@ function resizeWithKeyboard(event) {
       </button>
       <button
         type="button"
-        title="Unterstrichen"
+        :title="messages.toolbar.underline"
         :class="{ active: isActive('underline'), mixed: isMixed('underline') }"
         :aria-pressed="isMixed('underline') ? 'mixed' : isActive('underline')"
         @mousedown.prevent="toggle('underline')"
@@ -150,12 +161,12 @@ function resizeWithKeyboard(event) {
         <u>U</u>
       </button>
       <label :class="{ mixed: isMixed('fill') }">
-        Textfarbe
+        {{ messages.toolbar.color }}
         <input type="color" :value="currentColor" @input="setColor">
-        <span v-if="isMixed('fill')" class="mixed-label">gemischt</span>
+        <span v-if="isMixed('fill')" class="mixed-label">{{ messages.playground.mixed }}</span>
       </label>
       <label :class="{ mixed: isMixed('family') }">
-        Schrift
+        {{ messages.playground.font }}
         <select :value="currentFont" @change="setFont">
           <option value="sans-serif">System Sans</option>
           <option value="Roboto">Roboto</option>
@@ -164,19 +175,19 @@ function resizeWithKeyboard(event) {
           <option value="Caveat">Caveat</option>
           <option value="Noto Sans">Noto Sans</option>
         </select>
-        <span v-if="isMixed('family')" class="mixed-label">gemischt</span>
+        <span v-if="isMixed('family')" class="mixed-label">{{ messages.playground.mixed }}</span>
       </label>
       <span class="selection-status">
         {{
           selectedLength
-            ? `${selectedLength} Zeichen ausgewählt`
-            : `Cursor: ${selection.start}`
+            ? interpolate(messages.playground.selected, { count: selectedLength })
+            : interpolate(messages.playground.cursor, { position: selection.start })
         }}
       </span>
-      <output>Breite: {{ Math.round(editorWidth) }} px</output>
+      <output>{{ interpolate(messages.playground.width, { width: Math.round(editorWidth) }) }}</output>
     </div>
 
-    <svg ref="svg" viewBox="0 0 700 320" aria-label="SVG-Texteditor">
+    <svg ref="svg" viewBox="0 0 700 320" :aria-label="messages.editor.label">
       <rect
         class="editor-boundary"
         :x="editorX"
@@ -187,6 +198,7 @@ function resizeWithKeyboard(event) {
       <SvgRichText
         ref="editor"
         v-model="runs"
+        :locale="locale"
         :x="editorX"
         :y="40"
         :width="editorWidth"
@@ -212,7 +224,7 @@ function resizeWithKeyboard(event) {
         height="280"
         role="slider"
         tabindex="0"
-        aria-label="Breite des Textfelds"
+        :aria-label="messages.playground.widthLabel"
         aria-valuemin="160"
         aria-valuemax="620"
         :aria-valuenow="Math.round(editorWidth)"
@@ -224,16 +236,16 @@ function resizeWithKeyboard(event) {
       />
     </svg>
 
-    <h2>Aktueller Inhalt</h2>
+    <h2>{{ messages.playground.content }}</h2>
     <pre>{{ JSON.stringify(runs, null, 2) }}</pre>
 
-    <h2>Layout-Snapshot</h2>
+    <h2>{{ messages.playground.snapshot }}</h2>
     <p v-if="!layoutSnapshot">
-      Setze den Fokus außerhalb des Editors, um den Snapshot zu erzeugen.
+      {{ messages.playground.snapshotHint }}
     </p>
     <pre v-else>{{ JSON.stringify(layoutSnapshot, null, 2) }}</pre>
 
-    <h2>Einbettbare Vue-Komponente</h2>
+    <h2>{{ messages.playground.component }}</h2>
     <SvgRichTextEditor
       ref="moduleEditor"
       v-model="moduleContent.runs"
@@ -244,6 +256,7 @@ function resizeWithKeyboard(event) {
       :height="220"
       :font-size="20"
       toolbar="floating"
+      :locale="locale"
       :font-options="[
         { label: 'Roboto', value: 'Roboto' },
         { label: 'Lora', value: 'Lora' },
@@ -251,10 +264,10 @@ function resizeWithKeyboard(event) {
       ]"
     />
 
-    <h3>Aktueller Inhalt der einbettbaren Komponente</h3>
-    <pre aria-label="Inhalt der einbettbaren Komponente">{{ JSON.stringify(moduleContent, null, 2) }}</pre>
+    <h3>{{ messages.playground.componentContent }}</h3>
+    <pre :aria-label="messages.playground.componentContentLabel">{{ JSON.stringify(moduleContent, null, 2) }}</pre>
 
-    <h3>Layout-Snapshot der einbettbaren Komponente</h3>
-    <pre aria-label="Layout-Snapshot der einbettbaren Komponente">{{ JSON.stringify(moduleSnapshot, null, 2) }}</pre>
+    <h3>{{ messages.playground.componentSnapshot }}</h3>
+    <pre :aria-label="messages.playground.componentSnapshot">{{ JSON.stringify(moduleSnapshot, null, 2) }}</pre>
   </main>
 </template>

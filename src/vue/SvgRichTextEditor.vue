@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import SvgRichText from './SvgRichText.vue';
 import SvgTextToolbar from './SvgTextToolbar.vue';
 import { loadFont } from './loadFont.js';
+import { getMessages, interpolate } from '../locales/index.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -27,6 +28,7 @@ const props = defineProps({
   },
   toolbarMinWidth: { type: Number, default: 160 },
   emojiFontFamily: { type: String, default: '' },
+  locale: { type: String, default: 'en-us' },
   fontOptions: {
     type: Array,
     default: () => [
@@ -93,6 +95,7 @@ const viewBox = computed(() => `0 0 ${props.width} ${props.height}`);
 const rootStyle = computed(() => ({
   '--svg-rte-toolbar-min-width': `${props.toolbarMinWidth}px`,
 }));
+const messages = computed(() => getMessages(props.locale));
 
 function handleSelection(value) {
   selection.value = value;
@@ -175,7 +178,7 @@ function ensureFont(family) {
   const option = props.fontOptions.find((item) => (typeof item === 'string' ? item : item.value) === family);
   const key = option?.faces ? JSON.stringify([family, option.faces]) : null;
   if (key && fontLoads.has(key)) return fontLoads.get(key);
-  const promise = loadFont(family, option, props.fontSize).then(() => {
+  const promise = loadFont(family, option, props.fontSize, props.locale).then(() => {
     if (fontError.value?.family === family) fontError.value = null;
     editor.value?.refresh();
     return true;
@@ -226,7 +229,7 @@ async function waitForFonts() {
     selection.value.format.family,
   ].filter(Boolean));
   const results = await Promise.all([...families].map(ensureFont));
-  if (results.includes(false)) throw new Error('Nicht alle Schriften konnten geladen werden.');
+  if (results.includes(false)) throw new Error(messages.value.editor.fontsError);
 }
 
 defineExpose({
@@ -248,7 +251,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="svg-rte" :style="rootStyle">
+  <div ref="root" class="svg-rte" :lang="locale" :style="rootStyle">
     <div v-if="toolbar === 'inline'" ref="toolbarElement" class="svg-rte-inline-toolbar">
       <SvgTextToolbar
         :format="selection.format"
@@ -258,6 +261,7 @@ defineExpose({
         :font-options="fontOptions"
         :font-size-options="fontSizeOptions"
         :emoji-font-family="emojiFontFamily"
+        :locale="locale"
         @toggle="toggle"
         @color="setColor"
         @outline-color="setOutlineColor"
@@ -290,6 +294,7 @@ defineExpose({
             :font-options="fontOptions"
             :font-size-options="fontSizeOptions"
             :emoji-font-family="emojiFontFamily"
+            :locale="locale"
             @toggle="toggle"
             @color="setColor"
             @outline-color="setOutlineColor"
@@ -311,11 +316,12 @@ defineExpose({
       <svg
         class="svg-rte-canvas"
         :viewBox="viewBox"
-        :aria-label="$attrs['aria-label'] || 'SVG-Texteditor'"
+        :aria-label="$attrs['aria-label'] || messages.editor.label"
       >
         <SvgRichText
           ref="editor"
           :model-value="modelValue"
+          :locale="locale"
           :x="textX"
           :y="textY"
           :width="textWidth"
@@ -339,8 +345,8 @@ defineExpose({
           @overflow="handleOverflow"
         />
       </svg>
-      <p v-if="overflow" class="svg-rte-overflow" role="status">Der Text passt nicht vollständig auf die Krümmung.</p>
-      <p v-if="fontError" class="svg-rte-overflow" role="alert">Die Schrift „{{ fontError.family }}“ konnte nicht geladen werden.</p>
+      <p v-if="overflow" class="svg-rte-overflow" role="status">{{ messages.editor.overflow }}</p>
+      <p v-if="fontError" class="svg-rte-overflow" role="alert">{{ interpolate(messages.editor.fontError, { family: fontError.family }) }}</p>
     </div>
   </div>
 </template>

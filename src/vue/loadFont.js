@@ -1,12 +1,15 @@
+import { getMessages, interpolate } from '../locales/index.js';
+
 const fontSets = new WeakMap();
 
-export async function loadFont(family, option, size) {
+export async function loadFont(family, option, size, locale = 'en-us') {
+  const messages = getMessages(locale).editor;
   const faces = typeof option === 'object' ? option?.faces : undefined;
   if (faces !== undefined && (!Array.isArray(faces) || faces.length === 0)) {
-    throw new TypeError(`Invalid font faces for ${family}`);
+    throw new TypeError(interpolate(messages.invalidFaces, { family }));
   }
   if (faces && (!document.fonts || typeof FontFace === 'undefined')) {
-    throw new Error('Dynamisches Laden von Schriften wird nicht unterstützt.');
+    throw new Error(messages.fontUnsupported);
   }
   if (!document.fonts) return;
 
@@ -18,7 +21,7 @@ export async function loadFont(family, option, size) {
     }
     await Promise.all(faces.map((face) => {
       if (!face || typeof face.url !== 'string' || !face.url.trim()) {
-        throw new TypeError(`Invalid font URL for ${family}`);
+        throw new TypeError(interpolate(messages.invalidUrl, { family }));
       }
       const descriptors = { weight: String(face.weight ?? '400'), style: face.style ?? 'normal' };
       const key = JSON.stringify([family, face.url, descriptors.weight, descriptors.style]);

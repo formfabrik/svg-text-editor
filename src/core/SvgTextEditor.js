@@ -1,12 +1,13 @@
 /**
- * SvgTextEditor - Inline-Rich-Text-Editor, der direkt natives SVG-<text> erzeugt.
- * Keine Abhängigkeiten (weder Vue noch SVG.js).
+ * SvgTextEditor - inline rich-text editor that renders native SVG <text>.
+ * Independent of Vue and SVG.js.
  *
- * Prinzip: Das, was beim Editieren angezeigt wird, ist bereits das finale SVG
- * (<text> pro Zeile, <tspan> pro Style-Run). Cursor/Markierung werden aus
- * getExtentOfChar() desselben Elements berechnet. Beim Beenden wird nichts
- * konvertiert, daher gibt es keinen Ruckler.
+ * The editing view is already the final SVG (<text> per line, <tspan> per
+ * style run). Cursor and selection use getExtentOfChar() on the same element,
+ * so ending editing requires no conversion.
  */
+import { getMessages, interpolate } from '../locales/index.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 const XML = 'http://www.w3.org/XML/1998/namespace';
 const MIME = 'application/x-svg-text-editor';
@@ -34,14 +35,14 @@ const isWord = (c) => c !== undefined && c !== '\n' && !isSp(c);
 
 export class SvgTextEditor {
   /**
-   * @param {SVGElement} parent  <svg> oder <g>, in das der Editor eine eigene <g> einhängt
-   * @param {object} opts  x, y (oben links der Box), width (null = kein Umbruch), fontFamily, fontSize,
+   * @param {SVGElement} parent  <svg> or <g> containing the editor's group
+   * @param {object} opts  x, y (top left), width (null = no wrapping), fontFamily, fontSize,
    *   fill, lineHeight, align ('left'|'center'|'right'), runs | text, editing,
    *   onChange(runs), onSelection({start,end,format}), onBlur(), onFocus(), onEscape()
    */
   constructor(parent, opts = {}) {
     this.o = {
-      x: 0, y: 0, width: null, fontFamily: 'sans-serif', fontSize: 16, fill: '#000',
+      x: 0, y: 0, width: null, fontFamily: 'sans-serif', fontSize: 16, fill: '#000', locale: 'en-us',
       outlineColor: '#808080', outlineWidth: 1, letterSpacing: 0,
       lineHeight: 1.25, align: 'left', caretColor: '#1a73e8', selectionColor: 'rgba(26,115,232,.3)',
       curve: { mode: 'none', angle: 90, startAngle: 0 }, curveHeight: null,
@@ -50,8 +51,8 @@ export class SvgTextEditor {
     };
     this._merge(opts);
     this._setBase();
-    this._pool = new Map(); // Style-Interning
-    this._mc = new Map(); // Messcache
+    this._pool = new Map(); // Style interning
+    this._mc = new Map(); // Measurement cache
     this.chars = []; this.st = []; this.lines = [];
     this.anchor = this.head = 0;
     this.goalX = null; this.affEnd = false; this.pend = null; this.comp = null;
@@ -69,15 +70,15 @@ export class SvgTextEditor {
     this._load(this.o.runs || [{ text: this.o.text }]);
     this._render();
     if (this.o.editing) this.startEditing();
-    // Schriften nachgeladen -> Messwerte neu berechnen
+    // Recalculate measurements after fonts load.
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { if (this.g.isConnected) this.refresh(); });
     }
   }
 
-  /* ───────────── öffentliche API ───────────── */
+  /* ───────────── public API ───────────── */
 
-  get textGroup() { return this.gText; } // enthält die fertigen nativen <text>-Elemente
+  get textGroup() { return this.gText; } // Contains the final native <text> elements.
   getText() { return this.chars.join(''); }
   insertText(text, format) { this._insertText(String(text), false, format); this.focus(); }
 
@@ -193,7 +194,7 @@ export class SvgTextEditor {
     this._merge(patch);
     this._setBase();
     this.caret.setAttribute('stroke', this.o.caretColor);
-    // Zeichen, die noch den alten Default hatten, folgen dem neuen Default
+    // Characters still using the old defaults follow the new defaults.
     for (let i = 0; i < this.st.length; i++) {
       const s = this.st[i], q = {};
       if (s.size === old.size) q.size = this.base.size;
@@ -218,7 +219,7 @@ export class SvgTextEditor {
       pointerEvents: 'none', font: '16px sans-serif', zIndex: '-1',
     });
     ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('autocomplete', 'off');
-    ta.setAttribute('autocorrect', 'off'); ta.spellcheck = false; ta.setAttribute('aria-label', 'Text');
+    ta.setAttribute('autocorrect', 'off'); ta.spellcheck = false; ta.setAttribute('aria-label', getMessages(this.o.locale).editor.text);
     document.body.appendChild(ta);
 
     this._on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); (this._offs ||= []).push(() => t.removeEventListener(ev, fn, opt)); };
@@ -233,7 +234,7 @@ export class SvgTextEditor {
     this._on(ta, 'focus', (e) => this.o.onFocus(this, e));
     this._on(ta, 'blur', (e) => this.o.onBlur(this, e));
     this._on(this.g, 'pointerdown', (e) => this._down(e));
-    this._on(this.g, 'mousedown', (e) => e.preventDefault()); // Fokus nicht verlieren
+    this._on(this.g, 'mousedown', (e) => e.preventDefault()); // Keep focus in the editor.
 
     this._blink = this.caret.animate
       ? this.caret.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.5001 }, { opacity: 0 }], { duration: 1060, iterations: Infinity })
@@ -255,7 +256,7 @@ export class SvgTextEditor {
     this.comp = null;
   }
 
-  /** Beendet das Editieren. Das SVG bleibt unverändert stehen (kein Umbau nötig). */
+  /** Stops editing without changing the SVG. */
   commit() {
     this.stopEditing();
     return { runs: this.getRuns(), group: this.gText, bbox: this._bbox() };
@@ -265,7 +266,7 @@ export class SvgTextEditor {
   focus() { this.ta && this.ta.focus({ preventScroll: true }); }
   selectAll() { this.anchor = 0; this.head = this.chars.length; this.pend = null; this._update(); }
 
-  /** Formatierung auf Markierung (oder auf nachfolgend getippten Text), z. B. {bold:true}, {fill:'#f00'}, {size:24} */
+  /** Formats the selection or subsequently typed text, e.g. {bold:true}, {fill:'#f00'}, {size:24}. */
   format(patch) {
     const [a, b] = this._rng();
     if (a === b) { this.pend = { ...this.pend, ...patch }; this._update(); return; }
@@ -297,20 +298,22 @@ export class SvgTextEditor {
   undoOp() { const s = this.undo.pop(); if (s) { this.redo.push(this._shot()); this._restore(s); } }
   redoOp() { const s = this.redo.pop(); if (s) { this.undo.push(this._shot()); this._restore(s); } }
 
-  /* ───────────── Modell ───────────── */
+  /* ───────────── Model ───────────── */
 
   _merge(o) {
+    const messages = getMessages(o.locale ?? this.o.locale);
     if (o.curve !== undefined) {
       const curve = { ...this.o.curve, ...o.curve };
       if (!['none', 'arc', 'circle'].includes(curve.mode)
         || !Number.isFinite(curve.angle) || Math.abs(curve.angle) > 359
-        || !Number.isFinite(curve.startAngle)) throw new RangeError('Invalid curve settings');
+        || !Number.isFinite(curve.startAngle)) throw new RangeError(messages.core.curveSettings);
       o = { ...o, curve };
     }
     if (o.curveHeight != null && (!Number.isFinite(o.curveHeight) || o.curveHeight < 0)) {
-      throw new RangeError('Invalid curve height');
+      throw new RangeError(messages.core.curveHeight);
     }
     for (const k in o) if (o[k] !== undefined) this.o[k] = o[k];
+    if (this.ta) this.ta.setAttribute('aria-label', messages.editor.text);
   }
   _setBase() {
     const o = this.o;
@@ -329,11 +332,11 @@ export class SvgTextEditor {
     s.outlineWidth = Math.max(0, Number(s.outlineWidth) || 0);
     s.letterSpacing = Number(s.letterSpacing) || 0;
     if (!['none', 'shadow', 'glow', 'echo'].includes(s.effect)) {
-      throw new RangeError(`Unknown text effect: ${s.effect}`);
+      throw new RangeError(interpolate(getMessages(this.o.locale).core.unknownEffect, { effect: s.effect }));
     }
     for (const k of ['effectOffset', 'effectAngle', 'effectBlur', 'effectOpacity']) {
       s[k] = Number(s[k]);
-      if (!Number.isFinite(s[k])) throw new RangeError(`Invalid ${k}`);
+      if (!Number.isFinite(s[k])) throw new RangeError(interpolate(getMessages(this.o.locale).core.invalidEffectValue, { key: k }));
     }
     s.effectOffset = Math.max(0, s.effectOffset);
     s.effectBlur = Math.max(0, s.effectBlur);
@@ -404,9 +407,9 @@ export class SvgTextEditor {
       let j = i; const sp = isSp(c[i]);
       while (j < e && isSp(c[j]) === sp) j++;
       const w = this._range(i, j);
-      if (sp || lw + w <= W) { lw += w; i = j; if (!sp) hasWord = true; } // Leerzeichen hängen am Zeilenende
+      if (sp || lw + w <= W) { lw += w; i = j; if (!sp) hasWord = true; } // Keep spaces at the end of the line.
       else if (hasWord) { push(ls, i, false); ls = i; lw = 0; hasWord = false; }
-      else { // Wort länger als die Zeile: zeichenweise trennen
+      else { // Split a word longer than the line at character boundaries.
         let k = i;
         while (k < j) {
           const next = k + 1;
@@ -649,7 +652,7 @@ export class SvgTextEditor {
     this._setOverflow(overflow);
   }
 
-  /** x-Positionen aller Zeichengrenzen einer Zeile, direkt aus der Render-Engine */
+  /** Horizontal character boundaries of a line, directly from the rendering engine. */
   _xs(l) {
     if (l.xs) return l.xs;
     const n = l.e - l.s, xs = [];
@@ -698,7 +701,7 @@ export class SvgTextEditor {
     return { i, aff: i === L[li].e && !L[li].hard };
   }
 
-  /* ───────────── Cursor, Markierung, Anzeige ───────────── */
+  /* ───────────── Cursor, selection, display ───────────── */
 
   _update() {
     if (!this.editing) return;
@@ -731,7 +734,7 @@ export class SvgTextEditor {
     if (a !== b) {
       for (const l of this.lines) {
         const s = Math.max(a, l.s), e = Math.min(b, l.e);
-        const nl = l.hard && a <= l.e && b > l.e && l.e < this.chars.length; // Zeilenumbruch mitmarkiert
+        const nl = l.hard && a <= l.e && b > l.e && l.e < this.chars.length; // The newline is selected too.
         if (s > e || (s === e && !nl)) continue;
         const xs = this._xs(l), x1 = xs[s - l.s], x2 = xs[e - l.s] + (nl ? l.size * 0.3 : 0);
         mk('rect', { x: Math.min(x1, x2), y: l.y, width: Math.abs(x2 - x1), height: l.h, fill: this.o.selectionColor }, this.gSel);
@@ -743,7 +746,7 @@ export class SvgTextEditor {
     this.caret.setAttribute('visibility', a === b ? 'visible' : 'hidden');
     if (this._blink) this._blink.currentTime = 0;
     const m = this.g.getScreenCTM();
-    if (m && this.ta) { // Textarea an den Cursor (wichtig für IME-Fenster)
+    if (m && this.ta) { // Position the textarea at the cursor for the IME window.
       const p = new DOMPoint(c.x, c.y + c.h).matrixTransform(m);
       this.ta.style.left = p.x + 'px'; this.ta.style.top = p.y + 'px';
     }
@@ -781,7 +784,7 @@ export class SvgTextEditor {
     return i;
   }
 
-  /* ───────────── Editieren ───────────── */
+  /* ───────────── Editing ───────────── */
 
   _splice(a, b, cs, ss) {
     this.chars.splice(a, b - a, ...cs); this.st.splice(a, b - a, ...ss);
@@ -849,7 +852,7 @@ export class SvgTextEditor {
     this.anchor = a; this.head = b; this.pend = null; this._update();
   }
 
-  /* ───────────── Eingabe-Events (verstecktes <textarea>) ───────────── */
+  /* ───────────── Input events (hidden <textarea>) ───────────── */
 
   _key(e) {
     if (e.isComposing || e.keyCode === 229) return;
@@ -877,7 +880,7 @@ export class SvgTextEditor {
       else if (kk === 'y') this.redoOp();
       else {
         used = false;
-        if ((kk === 'c' || kk === 'x') && !col) { // Auswahl ins Textarea, damit das Copy-Event sicher feuert
+        if ((kk === 'c' || kk === 'x') && !col) { // Select textarea content so the copy event fires.
           this.ta.value = this.chars.slice(a, b).join(''); this.ta.select();
           setTimeout(() => { if (this.ta) this.ta.value = ''; }, 0);
         }
@@ -885,7 +888,7 @@ export class SvgTextEditor {
     } else used = false;
     if (used) e.preventDefault();
   }
-  _beforeInput(e) { // Mobile Tastaturen schicken Backspace/Enter nur hierüber
+  _beforeInput(e) { // Mobile keyboards may send Backspace/Enter only through beforeinput.
     if (this.comp) return;
     const t = e.inputType;
     if (t === 'deleteContentBackward') { e.preventDefault(); this._del(-1, false); }
@@ -940,7 +943,7 @@ export class SvgTextEditor {
     this._moveTo(h.i, { extend: e.shiftKey, affEnd: h.aff });
     this._dragOff && this._dragOff();
     const mv = (ev) => {
-      if (ev.buttons === 0) return up(); // Maustaste wurde unbemerkt losgelassen
+      if (ev.buttons === 0) return up(); // The mouse button was released outside the editor.
       const p = this._hit(ev); this._moveTo(p.i, { extend: true, affEnd: p.aff });
     };
     const up = () => this._dragOff && this._dragOff();

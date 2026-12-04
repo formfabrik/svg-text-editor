@@ -33,15 +33,15 @@ describe('SvgTextEditor', () => {
   it('normalizes line endings and preserves formatted runs', () => {
     const editor = createEditor({
       runs: [
-        { text: 'Hallo\r\n', bold: true },
+        { text: 'Hello\r\n', bold: true },
         { text: 'SVG', fill: '#2563eb' },
       ],
     });
 
-    expect(editor.getText()).toBe('Hallo\nSVG');
+    expect(editor.getText()).toBe('Hello\nSVG');
     expect(editor.getRuns()).toEqual([
       {
-        text: 'Hallo\n',
+        text: 'Hello\n',
         bold: true,
         italic: false,
         underline: false,
@@ -132,7 +132,7 @@ describe('SvgTextEditor', () => {
     { mode: 'circle', angle: -90, startAngle: 45 },
   ])('restores curved text and its layout from saved content: $mode', (curve) => {
     const editor = createEditor({
-      runs: [{ text: 'Erste\nZeile', bold: true }, { text: ' zwei', fill: '#2563eb' }],
+      runs: [{ text: 'First\nLine', bold: true }, { text: ' two', fill: '#2563eb' }],
       width: 240, curveHeight: 160, align: 'center', curve,
     });
     const content = JSON.parse(JSON.stringify({
@@ -144,7 +144,7 @@ describe('SvgTextEditor', () => {
     expect(snapshot.layout.align).toBe('center');
     expect(snapshot.runs).toEqual(editor.getRuns());
     expect(snapshot.path).toBe(editor.getLayoutSnapshot().path);
-    expect(restored.getText()).toBe('Erste\nZeile zwei');
+    expect(restored.getText()).toBe('First\nLine two');
   });
 
   it('supports a full circle, selection, editing and overflow notification', () => {
@@ -177,6 +177,14 @@ describe('SvgTextEditor', () => {
     expect(() => editor.setOptions({ curve: { mode: 'spiral' } })).toThrow(RangeError);
     expect(() => editor.setOptions({ curve: { angle: 360 } })).toThrow(RangeError);
     expect(() => editor.setOptions({ curveHeight: -1 })).toThrow(RangeError);
+  });
+
+  it('localizes core validation errors and changes locale at runtime', () => {
+    const editor = createEditor();
+    expect(() => editor.setOptions({ curveHeight: -1 })).toThrow('Invalid curve height');
+    editor.setOptions({ locale: 'de-de' });
+    expect(() => editor.setOptions({ curveHeight: -1 })).toThrow('Ungültige Höhe für die Krümmung');
+    expect(() => editor.setOptions({ locale: 'fr-fr' })).toThrow('Unsupported locale');
   });
 
   it('reports mixed formats and applies a toggle to the whole selection', () => {
@@ -333,7 +341,7 @@ describe('SvgTextEditor', () => {
   it('creates a serializable word-level layout snapshot', () => {
     const editor = createEditor({
       runs: [
-        { text: 'Hallo ' },
+        { text: 'Hello ' },
         { text: 'SVG', bold: true, fill: '#2563eb' },
       ],
       x: 40,
@@ -372,10 +380,10 @@ describe('SvgTextEditor', () => {
           end: 9,
           segments: [
             {
-              text: 'Hallo ',
+              text: 'Hello ',
               start: 0,
               end: 6,
-              fragments: [{ text: 'Hallo ', styleId: 0 }],
+              fragments: [{ text: 'Hello ', styleId: 0 }],
             },
             {
               text: 'SVG',

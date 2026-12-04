@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import SvgRichTextEditor from '../../src/vue/SvgRichTextEditor.vue';
 import Playground from '../../playground/App.vue';
+import { getMessages } from '../../src/locales/index.js';
 
 let app;
 
@@ -15,6 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete document.fonts;
   document.body.textContent = '';
+  document.documentElement.lang = 'en-us';
 });
 
 async function mountEditor(toolbar = 'inline', options = {}) {
@@ -57,14 +59,14 @@ describe('compact text palette', () => {
     app.mount(host);
     host.parentElement.querySelectorAll('textarea')[1].focus();
     await nextTick();
-    await click(host, '[aria-label="Krümmung"]');
-    await click(host, '[aria-label="Krümmungsmodus"] button:nth-child(3)');
-    const angle = host.querySelector('[aria-label="Startwinkel in Grad"]');
+    await click(host, '[aria-label="Curve"]');
+    await click(host, '[aria-label="Curve mode"] button:nth-child(3)');
+    const angle = host.querySelector('[aria-label="Start angle in degrees"]');
     angle.value = '45';
     angle.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() => {
-      const content = JSON.parse(host.querySelector('[aria-label="Inhalt der einbettbaren Komponente"]').textContent);
-      const snapshot = JSON.parse(host.querySelector('[aria-label="Layout-Snapshot der einbettbaren Komponente"]').textContent);
+      const content = JSON.parse(host.querySelector('[aria-label="Embeddable component content"]').textContent);
+      const snapshot = JSON.parse(host.querySelector('[aria-label="Embeddable component layout snapshot"]').textContent);
       expect(content.curve).toEqual({ mode: 'circle', angle: 90, startAngle: 45 });
       expect(snapshot.layout.curve).toEqual(content.curve);
       expect(snapshot.runs.map((run) => run.text).join('')).toBe(content.runs.map((run) => run.text).join(''));
@@ -85,17 +87,17 @@ describe('compact text palette', () => {
     });
     const { host, editor, component } = await mountEditor('inline', {
       fontOptions: [
-        { label: 'Neue Schrift', value: 'Neue Schrift', previewUrl: '/preview.svg',
+        { label: 'New Font', value: 'New Font', previewUrl: '/preview.svg',
           faces: [{ url: '/regular.woff2' }, { url: '/bold.woff2', weight: '700' }] },
         { label: 'Serif', value: 'serif' },
       ],
     });
-    await click(host, '[aria-label="Schriftart"]');
+    await click(host, '[aria-label="Font"]');
     expect(loaded).toHaveLength(0);
     const preview = host.querySelector('img[src="/preview.svg"]');
     expect(preview).not.toBeNull();
-    const search = host.querySelector('[aria-label="Schriftarten suchen"]');
-    search.value = 'neue';
+    const search = host.querySelector('[aria-label="Search fonts"]');
+    search.value = 'new';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
     expect(host.querySelectorAll('.svg-rte-font-list button')).toHaveLength(1);
@@ -103,8 +105,8 @@ describe('compact text palette', () => {
     await vi.waitFor(() => expect(loaded).toHaveLength(2));
     await component.waitForFonts();
     expect(loaded).toHaveLength(2);
-    expect(editor.getRuns().every((run) => run.family === 'Neue Schrift')).toBe(true);
-    expect(loaded[1]).toMatchObject({ family: 'Neue Schrift', descriptors: { weight: '700', style: 'normal' } });
+    expect(editor.getRuns().every((run) => run.family === 'New Font')).toBe(true);
+    expect(loaded[1]).toMatchObject({ family: 'New Font', descriptors: { weight: '700', style: 'normal' } });
   });
 
   it('reports a font loading failure and falls back when a preview fails', async () => {
@@ -117,15 +119,15 @@ describe('compact text palette', () => {
     });
     const onFontError = vi.fn();
     const { host, component } = await mountEditor('inline', {
-      fontOptions: [{ label: 'Fehler', value: 'Broken', previewUrl: '/broken.svg',
+      fontOptions: [{ label: 'Error', value: 'Broken', previewUrl: '/broken.svg',
         faces: [{ url: '/broken.woff2' }] }],
       onFontError,
     });
-    await click(host, '[aria-label="Schriftart"]');
+    await click(host, '[aria-label="Font"]');
     host.querySelector('img').dispatchEvent(new Event('error'));
     await nextTick();
-    expect(host.querySelector('.svg-rte-font-list button[aria-label="Fehler"]').textContent).toContain('Fehler');
-    await click(host, '.svg-rte-font-list button[aria-label="Fehler"]');
+    expect(host.querySelector('.svg-rte-font-list button[aria-label="Error"]').textContent).toContain('Error');
+    await click(host, '.svg-rte-font-list button[aria-label="Error"]');
     await vi.waitFor(() => expect(onFontError).toHaveBeenCalled());
     expect(host.querySelector('[role="alert"]').textContent).toContain('Broken');
     await expect(component.waitForFonts()).rejects.toThrow();
@@ -143,8 +145,8 @@ describe('compact text palette', () => {
       async load() { await loading; return this; }
     });
     const { editor, component } = await mountEditor('inline', {
-      modelValue: [{ text: 'Bestehender Text', family: 'Gespeichert' }],
-      fontOptions: [{ label: 'Gespeichert', value: 'Gespeichert',
+      modelValue: [{ text: 'Existing text', family: 'Saved' }],
+      fontOptions: [{ label: 'Saved', value: 'Saved',
         faces: [{ url: '/saved.woff2' }] }],
     });
     const refresh = vi.spyOn(editor, 'refresh');
@@ -160,8 +162,8 @@ describe('compact text palette', () => {
 
   it.each([['inline', 200], ['floating', 156]])('passes the %s text box height and curve to the real core', async (toolbar, height) => {
     const { host, editor } = await mountEditor(toolbar);
-    await click(host, 'button[aria-label="Krümmung"]');
-    await click(host, '[aria-label="Krümmungsmodus"] button:nth-child(2)');
+    await click(host, 'button[aria-label="Curve"]');
+    await click(host, '[aria-label="Curve mode"] button:nth-child(2)');
     expect(editor.getLayoutSnapshot()).toMatchObject({
       version: 2,
       layout: { height, curve: { mode: 'arc', angle: 90, startAngle: 0 } },
@@ -170,31 +172,31 @@ describe('compact text palette', () => {
 
   it('toggles strikethrough after underline and handles mixed selections', async () => {
     const { host, editor } = await mountEditor();
-    const button = host.querySelector('[aria-label="Durchgestrichen"]');
-    expect(button.previousElementSibling.title).toBe('Unterstrichen');
+    const button = host.querySelector('[aria-label="Strikethrough"]');
+    expect(button.previousElementSibling.title).toBe('Underline');
     editor.anchor = 0;
     editor.head = 4;
     editor.format({ strike: true });
     editor.selectAll();
     await nextTick();
     expect(button.getAttribute('aria-pressed')).toBe('mixed');
-    await click(host, '[aria-label="Durchgestrichen"]');
+    await click(host, '[aria-label="Strikethrough"]');
     expect(editor.getRuns().every((run) => run.strike)).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(editor.textGroup.querySelector('tspan').getAttribute('text-decoration')).toBe('line-through');
-    await click(host, '[aria-label="Durchgestrichen"]');
+    await click(host, '[aria-label="Strikethrough"]');
     expect(editor.getRuns().every((run) => !run.strike)).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('searches and inserts an emoji at the current selection', async () => {
     const { host, editor } = await mountEditor('inline', { emojiFontFamily: 'Noto Emoji' });
-    await click(host, '[aria-label="Emoji einfügen"]');
-    const search = host.querySelector('[aria-label="Emojis suchen"]');
-    search.value = 'daumen hoch';
+    await click(host, '[aria-label="Insert emoji"]');
+    const search = host.querySelector('[aria-label="Search emojis"]');
+    search.value = 'thumbs up';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
-    const emoji = host.querySelector('[aria-label="👍 daumen hoch gut"]');
+    const emoji = host.querySelector('[aria-label="👍 thumbs up good"]');
     expect(emoji).not.toBeNull();
     emoji.click();
     await nextTick();
@@ -205,13 +207,93 @@ describe('compact text palette', () => {
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('switches labels and emoji search language without changing content', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const locale = ref('de-de');
+    const runs = ref([{ text: 'Keep this text' }]);
+    app = createApp({
+      render: () => h(SvgRichTextEditor, {
+        modelValue: runs.value,
+        'onUpdate:modelValue': (value) => { runs.value = value; },
+        toolbar: 'inline',
+        locale: locale.value,
+      }),
+    });
+    app.mount(host);
+    await click(host, '[aria-label="Emoji einfügen"]');
+    expect(host.querySelector('[aria-label="Emoji-Kategorien"]')).not.toBeNull();
+
+    locale.value = 'en-us';
+    await nextTick();
+    expect(host.querySelector('.svg-rte').getAttribute('lang')).toBe('en-us');
+    expect(host.querySelector('[aria-label="Insert emoji"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Emoji categories"]')).not.toBeNull();
+    const search = host.querySelector('[aria-label="Search emojis"]');
+    search.value = 'thumbs up';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(host.querySelector('[aria-label="👍 thumbs up good"]')).not.toBeNull();
+    expect(runs.value[0].text).toBe('Keep this text');
+
+    locale.value = 'de-de';
+    await nextTick();
+    expect(host.querySelector('[aria-label="Emoji-Kategorien"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="👍 thumbs up good"]')).toBeNull();
+  });
+
+  it('updates the playground language without replacing editable text', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    app = createApp(Playground);
+    app.mount(host);
+    const language = host.querySelector('[aria-label="Language"]');
+    expect(language).not.toBeNull();
+    expect(language.value).toBe('en-us');
+    expect(document.documentElement.lang).toBe('en-us');
+    expect(host.querySelector('[aria-label="Embeddable component content"]').textContent).toContain('Click in this editor');
+    language.value = 'de-de';
+    language.dispatchEvent(new Event('change', { bubbles: true }));
+    await nextTick();
+    expect(host.querySelector('[aria-label="Sprache"]')).not.toBeNull();
+    expect(host.textContent).toContain('Einbettbare Vue-Komponente');
+    expect(host.querySelector('[aria-label="Inhalt der einbettbaren Komponente"]').textContent).toContain('Click in this editor');
+    expect(document.documentElement.lang).toBe('de-de');
+  });
+
+  it('provides matching translation keys for both locales', () => {
+    const keys = (value) => Object.fromEntries(Object.entries(value).map(([key, item]) =>
+      [key, typeof item === 'object' ? keys(item) : true]));
+    expect(getMessages().toolbar.bold).toBe('Bold');
+    expect(keys(getMessages('en-us'))).toEqual(keys(getMessages('de-de')));
+    expect(() => getMessages('fr-fr')).toThrow('Unsupported locale');
+  });
+
+  it('localizes font loading failures', async () => {
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { add: vi.fn(), load: vi.fn().mockResolvedValue([]), ready: Promise.resolve() },
+    });
+    vi.stubGlobal('FontFace', class {
+      async load() { throw new Error('font unavailable'); }
+    });
+    const { host, component } = await mountEditor('inline', {
+      locale: 'en-us',
+      fontFamily: 'Broken',
+      fontOptions: [{ label: 'Broken', value: 'Broken', faces: [{ url: '/broken.woff2' }] }],
+    });
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent)
+      .toBe('The font “Broken” could not be loaded.'));
+    await expect(component.waitForFonts()).rejects.toThrow('Not all fonts could be loaded.');
+  });
+
   it.each(['inline', 'floating'])('moves spacing and exclusive effects into %s popovers', async (toolbar) => {
     const { host, editor, lineHeight } = await mountEditor(toolbar);
-    expect(host.querySelector('[aria-label="Outline-Farbe"]')).toBeNull();
-    expect(host.querySelector('[aria-label="Buchstabenabstand"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Outline color"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Letter spacing"]')).toBeNull();
 
-    await click(host, 'button[aria-label="Erweiterte Texteinstellungen"]');
-    const spacing = host.querySelector('[aria-label="Buchstabenabstand in px"]');
+    await click(host, 'button[aria-label="Advanced text settings"]');
+    const spacing = host.querySelector('[aria-label="Letter spacing in px"]');
     spacing.value = '-1.5';
     spacing.dispatchEvent(new Event('change', { bubbles: true }));
     await nextTick();
@@ -219,7 +301,7 @@ describe('compact text palette', () => {
     expect(editor.anchor).toBe(0);
     expect(editor.head).toBe(9);
 
-    const heightInput = host.querySelector('[aria-label="Zeilenabstand als Faktor"]');
+    const heightInput = host.querySelector('[aria-label="Line height as factor"]');
     heightInput.focus();
     heightInput.value = '2';
     heightInput.dispatchEvent(new Event('change', { bubbles: true }));
@@ -234,7 +316,7 @@ describe('compact text palette', () => {
     expect(editor.getLayoutSnapshot().layout.lineHeight).toBe(1.5);
 
     await click(host, '.svg-rte-toolbar-row > button:last-of-type');
-    expect(host.querySelector('[aria-label="Buchstabenabstand"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Letter spacing"]')).toBeNull();
     for (const effect of ['outline', 'shadow', 'glow', 'echo', 'none']) {
       await click(host, `.svg-rte-effect-tile:has(.preview-${effect})`);
       expect(editor.getRuns()[0]).toMatchObject({
@@ -244,7 +326,7 @@ describe('compact text palette', () => {
     }
 
     await click(host, '.svg-rte-effect-tile:has(.preview-shadow)');
-    const opacity = host.querySelector('[aria-label="Deckkraft in %"]');
+    const opacity = host.querySelector('[aria-label="Opacity in %"]');
     opacity.focus();
     opacity.value = '75';
     opacity.dispatchEvent(new Event('change', { bubbles: true }));
@@ -259,8 +341,8 @@ describe('compact text palette', () => {
 
   it('closes menus on outside clicks and leaves empty spacing inputs unchanged', async () => {
     const { host, editor, lineHeight } = await mountEditor();
-    await click(host, 'button[aria-label="Erweiterte Texteinstellungen"]');
-    for (const label of ['Buchstabenabstand in px', 'Zeilenabstand als Faktor']) {
+    await click(host, 'button[aria-label="Advanced text settings"]');
+    for (const label of ['Letter spacing in px', 'Line height as factor']) {
       const input = host.querySelector(`[aria-label="${label}"]`);
       input.value = '';
       input.dispatchEvent(new Event('change', { bubbles: true }));
